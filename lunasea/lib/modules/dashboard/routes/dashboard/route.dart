@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import 'package:lunasea/modules.dart';
-import 'package:lunasea/widgets/ui.dart';
-import 'package:lunasea/modules/voice/widgets/assistant_view.dart';
+import 'package:lunasea/core.dart';
+import 'package:lunasea/modules/chat/core/state.dart';
+import 'package:lunasea/modules/chat/widgets/home.dart';
+import 'package:lunasea/router/routes/dashboard.dart';
 
-/// The Dashboard home: the full-page voice/text assistant (Gemini Live).
+/// The Dashboard home: the conversation with Tailarr.
 ///
-/// Per Stephen's 2026-08 directive the dashboard is a normal, full-screen chat
-/// with the assistant — there is no bottom tab bar. The old Modules launcher
+/// It is a normal, full-screen chat — there is no bottom tab bar. The old Modules launcher
 /// still lives in the hamburger drawer, and the release Calendar view
 /// (`pages/calendar.dart`) is retained in the codebase but no longer surfaced
 /// here.
@@ -37,7 +37,7 @@ class _State extends State<DashboardRoute> {
       module: LunaModule.DASHBOARD,
       appBar: _appBar(),
       drawer: LunaDrawer(page: LunaModule.DASHBOARD.key),
-      body: AssistantView(scrollController: _scroll),
+      body: ChatHome(scrollController: _scroll),
     );
   }
 
@@ -46,6 +46,24 @@ class _State extends State<DashboardRoute> {
       title: 'Tailarr',
       useDrawer: true,
       scrollControllers: [_scroll],
+      actions: [
+        Consumer<ChatState>(
+          builder: (context, state, _) => Row(
+            children: [
+              if (state.current.turns.isNotEmpty)
+                LunaIconButton.appBar(
+                  icon: Icons.add_comment_rounded,
+                  onPressed: state.startNew,
+                ),
+              if (state.hasEarlier)
+                LunaIconButton.appBar(
+                  icon: Icons.history_rounded,
+                  onPressed: DashboardRoutes.CONVERSATIONS.go,
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

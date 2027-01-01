@@ -1,0 +1,12 @@
+The posters of the demo are made smaller, and not changed otherwise. From Wikimedia Commons:
+
+big_buck_bunny.jpg     (c) Blender Foundation, peach.blender.org, CC BY 3.0    File:Big buck bunny poster big.jpg
+charge.jpg             Blender Studio, CC BY 4.0                               File:Charge-movie poster.jpg
+cosmos_laundromat.jpg  Blender Foundation, CC BY 3.0                           File:Cosmos Laundromat Victor Poster.jpg
+elephants_dream.jpg    Bassam Kurdali, Andy Goralczyk and the Blender
+                       Foundation, CC BY 4.0                                   File:ElephantsDreamPoster.jpg
+sintel.jpg             (c) Blender Foundation, durian.blender.org, CC BY 3.0   File:Sintel poster.jpg
+sprite_fright.jpg      Blender Studio, CC BY 4.0                               File:Sprite Fright-movie poster.jpg
+tears_of_steel.jpg     (CC) Blender Foundation, mango.blender.org, CC BY 3.0   File:Tos-poster.png
+
+https://creativecommons.org/licenses/by/3.0/   https://creativecommons.org/licenses/by/4.0/

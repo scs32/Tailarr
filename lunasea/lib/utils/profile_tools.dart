@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:lunasea/database/models/profile.dart';
 import 'package:lunasea/database/box.dart';
 import 'package:lunasea/database/tables/lunasea.dart';
+import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/system/state.dart';
 // ignore: always_use_package_imports
 import 'package:lunasea/system/network/platform/network_stub.dart'
@@ -170,6 +171,7 @@ class LunaProfileTools {
       current: current,
     );
     if (target == current) return null;
+    final chats = ChatStore.ownerOf(current);
 
     // Move the box entry to the new key. Preserve the active selection
     // WITHOUT a real profile switch's node/stream churn — it is the same
@@ -178,6 +180,7 @@ class LunaProfileTools {
     final wasActive = LunaSeaDatabase.ENABLED_PROFILE.read() == current;
     if (wasActive) LunaSeaDatabase.ENABLED_PROFILE.update(target);
     await LunaBox.profiles.delete(current);
+    await ChatStore.move(chats, ChatStore.ownerOf(target));
 
     // Per-profile notification state is keyed by name — migrate it so the
     // rename doesn't orphan the subscription, inbox, or push registration.
@@ -455,12 +458,14 @@ class LunaProfileTools {
       await LunaBox.profiles.update(destination, LunaProfile());
     }
     LunaSeaDatabase.ENABLED_PROFILE.update(destination);
+    final chats = ChatStore.ownerOf(current);
     await LunaBox.profiles.delete(current);
 
     // Demo auto-config may have written NOTIFICATIONS_*@<demo> keys while demo
     // was active — purge them so they don't outlive the profile. Isolated so a
     // purge failure can't skip the session refresh below.
     try {
+      await ChatStore.forget(chats);
       await LunaNtfy().purgeProfileName(current);
     } catch (error, trace) {
       LunaLogger().error('Demo notification purge failed', error, trace);
@@ -543,7 +548,9 @@ class LunaProfileTools {
     }
 
     final identity = LunaBox.profiles.read(profile)?.tailscaleIdentity ?? '';
+    final chats = ChatStore.ownerOf(profile);
     await LunaBox.profiles.delete(profile);
+    await ChatStore.forget(chats);
 
     // Per-profile notification state is keyed by name — purge it so the deleted
     // profile's ntfy/push credentials don't stay live (the NSE fetches every
@@ -579,6 +586,10 @@ class LunaProfileTools {
     final newDb = LunaProfile.clone(oldDb);
 
     await LunaBox.profiles.update(newProfile, newDb);
+    await ChatStore.move(
+      ChatStore.ownerOf(oldProfile),
+      ChatStore.ownerOf(newProfile),
+    );
 
     // Per-profile notification state is keyed by name — migrate it BEFORE the
     // switch so the renamed profile keeps its subscription/inbox/push instead

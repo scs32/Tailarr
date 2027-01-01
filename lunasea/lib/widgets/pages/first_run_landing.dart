@@ -78,8 +78,8 @@ class _State extends State<FirstRunLandingRoute> {
               ),
               const SizedBox(height: 24),
               Text(
-                'The demo uses Blender open movies (Big Buck Bunny, Sintel). '
-                'It never touches a network.',
+                'The demo uses open movies of the Blender Foundation (CC BY), '
+                'like Big Buck Bunny and Sintel. It never touches a network.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,

@@ -17,6 +17,7 @@ dependencies:
       ref: v0.3.9
   badges: ^3.1.1
   cached_network_image: ^3.4.1
+  clock: ^1.1.1
   collection: ^1.17.2
   convert: ^3.1.1
   device_preview: ^1.1.0
@@ -100,6 +101,7 @@ flutter:
     - assets/demo/sonarr/
     - assets/demo/arr/
     - assets/demo/tautulli/
+    - assets/demo/posters/
   fonts:
     - family: LunaBrandIcons
       fonts:

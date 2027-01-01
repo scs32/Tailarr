@@ -26,7 +26,15 @@ class DemoModeBanner extends StatelessWidget {
         if (!DemoMode.active) return content;
         return Column(
           children: [
-            Expanded(child: content),
+            // The bar is at the bottom edge now, so the page above needn't
+            // keep away from it.
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: content,
+              ),
+            ),
             _bar(context),
           ],
         );

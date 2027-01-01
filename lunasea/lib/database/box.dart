@@ -11,6 +11,10 @@ import 'package:lunasea/vendor.dart';
 
 enum LunaBox<T> {
   alerts<dynamic>('alerts'),
+
+  /// Conversations with Tailarr. ⚠️ They stay on this phone: never in a backup
+  /// of the configuration, never in the log.
+  chats<dynamic>('chats'),
   externalModules<LunaExternalModule>('external_modules'),
   indexers<LunaIndexer>('indexers'),
   logs<LunaLog>('logs'),
@@ -61,6 +65,9 @@ enum LunaBox<T> {
   Future<void> delete(dynamic key) async {
     return _instance.delete(key);
   }
+
+  /// Take what was deleted out of the file, too. Until then it is only marked.
+  Future<void> compact() => _instance.compact();
 
   Future<void> clear() async {
     // Await the deletion: the old forEach launched async deletes and returned

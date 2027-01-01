@@ -1,7 +1,9 @@
-// Renders the Radarr catalogue in DEMO mode against the bundled fixtures — no
-// backend. Proves the DemoAdapter + assets/demo/* drive the real module UI.
-// Visual harness (screenshot the sim while it holds):
+// The demo house in the real app on an iPhone simulator: the conversation, and
+// the Radarr catalogue from assets/demo/. No backend.
 //   flutter test integration_test/demo_mode_test.dart -d <sim-udid>
+//
+// It stops for pictures: it says "PICTURE <name>" and waits until <name>.png is
+// in the folder of --dart-define=PICTURES (see tool/first_build.sh).
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -14,9 +16,45 @@ import 'package:lunasea/database/tables/lunasea.dart';
 import 'package:lunasea/main.dart';
 import 'package:lunasea/modules/radarr/routes/radarr/route.dart';
 import 'package:lunasea/router/router.dart';
+import 'package:lunasea/router/routes/dashboard.dart';
 import 'package:lunasea/system/demo/demo.dart';
 import 'package:lunasea/system/state.dart';
 import 'package:lunasea/widgets/ui/theme.dart';
+
+const _pictures = String.fromEnvironment('PICTURES');
+
+/// Let the app run for some time, without waiting for everything to stand still.
+Future<void> live(WidgetTester tester, Duration time) async {
+  final end = DateTime.now().add(time);
+  while (DateTime.now().isBefore(end)) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> picture(WidgetTester tester, String name) async {
+  await live(tester, const Duration(seconds: 1));
+  // One line for the script, so not debugPrint, which may cut or delay it.
+  // ignore: avoid_print
+  print('PICTURE $name');
+  if (_pictures.isEmpty) return live(tester, const Duration(seconds: 5));
+  final file = File('$_pictures/$name.png');
+  for (var i = 0; i < 60 && !file.existsSync(); i++) {
+    await live(tester, const Duration(seconds: 1));
+  }
+}
+
+bool _started = false;
+
+/// The app with the demo switched on, as after "Start Demo Mode".
+Future<void> demo() async {
+  if (!_started) {
+    await bootstrap();
+    _started = true;
+  }
+  await LunaBox.profiles.update(DemoMode.profileName, DemoMode.build());
+  LunaSeaDatabase.ENABLED_PROFILE.update(DemoMode.profileName);
+  expect(DemoMode.active, isTrue);
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -36,15 +74,55 @@ void main() {
     );
   }, skip: !Platform.isIOS);
 
+  testWidgets('a conversation in the demo house', (tester) async {
+    await demo();
+    await tester.pumpWidget(const LunaBIOS());
+    LunaRouter.router.go(DashboardRoutes.HOME.path);
+    await live(tester, const Duration(seconds: 3));
+
+    Future<void> ask(String text) async {
+      await tester.enterText(find.byType(TextField).first, text);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      FocusManager.instance.primaryFocus?.unfocus();
+      // Otherwise the next text finds no keyboard, and is lost.
+      tester.binding.focusedEditable = null;
+      await live(tester, const Duration(seconds: 1));
+    }
+
+    /// The answer came to its end.
+    Future<void> answered() async {
+      for (var i = 0; i < 30; i++) {
+        if (find.byTooltip('Stop').evaluate().isEmpty) return;
+        await live(tester, const Duration(seconds: 1));
+      }
+      fail('The answer never came to its end');
+    }
+
+    await picture(tester, 'chat-1-start');
+    await ask('What can we watch tonight?');
+    await answered();
+    expect(find.textContaining('Cosmos Laundromat\n'), findsWidgets);
+    await picture(tester, 'chat-2-posters');
+
+    await ask('Can we get Sprite Fright and Charge?');
+    await answered();
+    expect(find.text('Yes'), findsNWidgets(2));
+    await picture(tester, 'chat-3-questions');
+
+    await tester.tap(find.text('Yes').first);
+    await live(tester, const Duration(seconds: 1));
+    await answered();
+    expect(find.textContaining('Requested “Sprite Fright” (2021).'), findsOneWidget);
+    await picture(tester, 'chat-4-yes');
+
+    await tester.tap(find.byIcon(Icons.history_rounded));
+    await live(tester, const Duration(seconds: 1));
+    await picture(tester, 'chat-5-conversations');
+  });
+
   testWidgets('Radarr catalogue renders demo fixtures', (tester) async {
-    await bootstrap();
-    LunaRouter().initialize();
-
-    // Activate the demo profile directly (skip the channel-driven changeTo).
-    await LunaBox.profiles.update(DemoMode.profileName, DemoMode.build());
-    LunaSeaDatabase.ENABLED_PROFILE.update(DemoMode.profileName);
-    expect(DemoMode.active, isTrue);
-
+    await demo();
     await tester.pumpWidget(
       LunaState.providers(
         child: MaterialApp(
@@ -59,9 +137,6 @@ void main() {
     // The Blender open-movie titles from assets/demo/radarr/movies.json.
     expect(find.text('Big Buck Bunny', findRichText: true), findsWidgets);
 
-    debugPrint('DEMO_RADARR_READY');
-    for (var i = 0; i < 90; i++) {
-      await tester.pump(const Duration(milliseconds: 500));
-    }
+    await picture(tester, 'demo');
   });
 }
