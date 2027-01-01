@@ -86,17 +86,10 @@ keep_log() {
   find "$HOME/Library/Logs/DiagnosticReports" -name 'Runner*' -newer "$OUT/packages.txt" -exec cp {} "$OUT" \; 2>/dev/null
 }
 
-# start NAME [ADDRESS]: start the app, and look again after 20 seconds.
+# start NAME: start the app, and look again after 20 seconds.
 start() {
   local pid
-  if [ -n "${2:-}" ]; then
-    xcrun simctl terminate "$phone" $APP 2>/dev/null
-    xcrun simctl openurl "$phone" "$2" || stop "the simulator couldn't open $2"
-    sleep 5
-    pid=$(pgrep -f "$phone.*/Runner.app/Runner" | head -1)
-  else
-    pid=$(xcrun simctl launch --terminate-running-process "$phone" $APP | sed -n "s/^$APP: //p")
-  fi
+  pid=$(xcrun simctl launch --terminate-running-process "$phone" $APP | sed -n "s/^$APP: //p")
   sleep 20
   picture "$1"
   if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
@@ -113,15 +106,21 @@ xcrun simctl install "$phone" "$OUT/Runner.app" || stop "the app couldn't be ins
 start opened
 
 say "The demo house, and the app's own code for the iPhone"
-flutter test integration_test/demo_mode_test.dart -d "$phone" --dart-define=CI=true >"$OUT/demo.txt" 2>&1 &
+# "expanded" says each line at once. On GitHub the default keeps them to the end.
+flutter test integration_test/demo_mode_test.dart -r expanded -d "$phone" --dart-define=CI=true >"$OUT/demo.txt" 2>&1 &
 demo=$!
 for ((i = 0; i < 900; i += 2)); do
   kill -0 $demo 2>/dev/null || break
-  if grep -q DEMO_RADARR_READY "$OUT/demo.txt"; then sleep 3; picture demo; break; fi
+  if grep -q DEMO_RADARR_READY "$OUT/demo.txt"; then
+    sleep 3
+    picture demo
+    kill -0 $demo 2>/dev/null || stop "the demo house was gone before its picture was taken"
+    break
+  fi
   sleep 2
 done
 if ((i >= 900)); then kill $demo; fi
-wait $demo || { keep_log; grep -vE '^[0-9:]+ \+' "$OUT/demo.txt" | tail -60; stop "the demo house didn't come up, see $OUT/demo.txt"; }
+wait $demo || { keep_log; grep -A12 'EXCEPTION CAUGHT' "$OUT/demo.txt" || tail -40 "$OUT/demo.txt"; stop "the demo house didn't come up, see $OUT/demo.txt"; }
 [ -f "$OUT/demo.png" ] || stop "the demo house left no picture, see $OUT/demo.txt"
 
 # The test takes the app away again.
