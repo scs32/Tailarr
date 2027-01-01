@@ -393,7 +393,7 @@ The whole stack (Go tsnet proxy, Swift MethodChannel bridge, findProxy/HttpOverr
 - Settings are in `Runner.xcodeproj/project.pbxproj`
 
 ### Deployment Target
-- Minimum iOS version set to 14.0 in both `Podfile` and project settings
+- Minimum iOS version set to 15.0 in both `Podfile` and project settings
 - Update `IPHONEOS_DEPLOYMENT_TARGET` in project.pbxproj if needed
 
 ### Common Build Fixes
@@ -1647,7 +1647,7 @@ Stephen confirmed "all seems to be working" on device at session end.
   of the same run id (the build-12 watcher rode through and completed the
   ASC chain itself).
 - Build ids: 10=6420d12f…, 11=ab9f17f8…, 12=85623fc0….
-- Flutter nags to upgrade — do NOT (3.38.6 pin, see toolchain warning).
+- Flutter nags to upgrade — do NOT (see toolchain warning).
 
 ### Test infrastructure (current state)
 - Test server guest `podhost` runs **v0.22.2** (I upgraded 0.16→0.20→
@@ -1699,7 +1699,10 @@ Stephen confirmed "all seems to be working" on device at session end.
   codebase; CI stamps beta·sha via env vars, local builds show
   edge·master by design).
 
-### ⚠️ Toolchain: local Flutter must stay 3.38.6 (CI pin)
+### ⚠️ Toolchain: local Flutter must be CI's pin
+**Since 2026-12-31: 3.50.1, because Xcode 27 needs 3.47 or newer.** `lunasea/tool/first_build.sh`
+checks a Mac and starts the app in a simulator. What follows is how it was before.
+
 Something upgraded local Flutter in place to 3.44.7 on 2026-07-20 10:58
 (reflog in /opt/homebrew/Caskroom/flutter/3.38.6/flutter) — breaks the
 build (simple_icons 14.x extends now-final IconData; google_fonts 6.2.1

@@ -42,7 +42,7 @@ on:
 
 env:
   APPLE_TEAM_ID: 857ZZSY5ZQ
-  FLUTTER_VERSION: 3.38.6
+  FLUTTER_VERSION: 3.50.1
 
 jobs:
   testflight:
@@ -80,7 +80,7 @@ jobs:
           dart run environment_config:generate
           dart pub global activate spider
           dart pub global run spider build
-          dart run build_runner build --delete-conflicting-outputs
+          dart run build_runner build
           dart scripts/generate_localization.dart
 
       # ⚠️ THE UPLOAD GATE. Until 2026-08-11 this workflow built and uploaded

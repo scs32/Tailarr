@@ -17,8 +17,8 @@ class _State extends State<ResultsRoute> with LunaScrollControllerMixin {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final GlobalKey<RefreshIndicatorState> _refreshKey =
       GlobalKey<RefreshIndicatorState>();
-  final PagingController<int, NewznabResultData> _pagingController =
-      PagingController(firstPageKey: 0);
+  final LunaPagingController<NewznabResultData> _pagingController =
+      LunaPagingController(firstPageKey: 0);
 
   @override
   void dispose() {

@@ -7,9 +7,9 @@
 # spoken reply survived three of them.
 #
 # FLUTTER_VERSION is pinned to match testflight.yml. That pin is load-bearing:
-# on Flutter 3.44.x every widget-importing test fails to COMPILE, because
-# simple_icons 14.6.1 extends IconData, which is now `final`. A newer runner
-# would report a red suite that has nothing to do with the change under test.
+# the code generators and some packages only fit some versions of Dart. A newer
+# one would report a red suite that has nothing to do with the change under test.
+# lunasea/tool/first_build.sh reads the version from here.
 name: CI
 
 on:
@@ -18,7 +18,7 @@ on:
     branches: [master]
 
 env:
-  FLUTTER_VERSION: 3.38.6
+  FLUTTER_VERSION: 3.50.1
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -56,7 +56,7 @@ jobs:
           dart run environment_config:generate
           dart pub global activate spider
           dart pub global run spider build
-          dart run build_runner build --delete-conflicting-outputs
+          dart run build_runner build
           dart scripts/generate_localization.dart
 
       # The LunaSea fork carries ~435 inherited info/warning-level issues and
