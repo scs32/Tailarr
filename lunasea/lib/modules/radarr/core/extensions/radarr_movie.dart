@@ -8,7 +8,7 @@ import 'package:lunasea/modules/radarr.dart';
 extension LunaRadarrMovieExtension on RadarrMovie {
   /// Null-safe alphabetical sort key — `sortTitle` is nullable on the wire and
   /// force-unwrapping it crashed the upcoming/missing sorts on a skewed/hostile
-  /// server. See docs/security-audit-2026-07-28.md (H3).
+  /// server. See the security review of July 28, 2026 (H3).
   String get _radarrSortKey => (sortTitle ?? title ?? '').toLowerCase();
 
   String get lunaRuntime {

@@ -27,8 +27,8 @@ const _state = String.fromEnvironment('JELLYFIN_DEMO_STATE',
 /// The populated happy-path account.
 final Map<String, dynamic> _selfAvailable = {
   'ok': true,
-  'url': 'https://jellyfin.taila06ea9.ts.net',
-  'username': 'stephen',
+  'url': 'https://jellyfin.tail22bb22.ts.net',
+  'username': 'alex',
   'has_password': true,
   'quick_connect_enabled': true,
   'libraries': [
@@ -50,7 +50,7 @@ final Map<String, dynamic> _devices = {
     },
     {
       'id': 'dev-iphone',
-      'name': "Stephen's iPhone",
+      'name': "Alex's iPhone",
       'client': 'Jellyfin Mobile',
       'last_active': _now - 20 * 60, // 20m ago
     },

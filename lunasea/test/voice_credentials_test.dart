@@ -63,7 +63,7 @@ class _RouteAdapter implements HttpClientAdapter {
 }
 
 NtfyGatewayClient _gatewayWith(_RouteAdapter adapter) {
-  final client = NtfyGatewayClient(host: 'tailarr-gate.taila06ea9.ts.net');
+  final client = NtfyGatewayClient(host: 'tailarr-gate.tail22bb22.ts.net');
   client.httpClient.httpClientAdapter = adapter;
   return client;
 }
@@ -79,7 +79,7 @@ const _okSession = {
     'value': 'auth_tokens/EPHEM-9',
     'expires_at': '2026-08-01T00:00:00Z',
   },
-  'mcp_url': 'http://tailarr-mcp.taila06ea9.ts.net:8100/mcp',
+  'mcp_url': 'http://tailarr-mcp.tail22bb22.ts.net:8100/mcp',
 };
 
 const _okToken = {
@@ -101,7 +101,7 @@ void main() {
       expect(s.ephemeralToken, 'auth_tokens/EPHEM-9');
       expect(s.apiVersion, 'v1beta');
       expect(s.model, 'gemini-3.1-flash-live-preview');
-      expect(s.mcpUrl, 'http://tailarr-mcp.taila06ea9.ts.net:8100/mcp');
+      expect(s.mcpUrl, 'http://tailarr-mcp.tail22bb22.ts.net:8100/mcp');
       // The descriptor never carries a raw key field.
       expect(json.encode(_okSession).contains('api_key'), isFalse);
     });
@@ -169,7 +169,7 @@ void main() {
       expect(r.credentials!.ephemeralToken, 'auth_tokens/EPHEM-9');
       expect(r.credentials!.mcpToken, 'tailarr-mcp-abc123');
       expect(r.credentials!.mcpUrl,
-          'http://tailarr-mcp.taila06ea9.ts.net:8100/mcp');
+          'http://tailarr-mcp.tail22bb22.ts.net:8100/mcp');
       expect(r.credentials!.model, 'gemini-3.1-flash-live-preview');
     });
 
@@ -218,11 +218,11 @@ void main() {
       });
       final r = await VoiceCredentialBroker.resolve(
         client: _gatewayWith(adapter),
-        suffixLookup: () async => 'taila06ea9.ts.net',
+        suffixLookup: () async => 'tail22bb22.ts.net',
       );
       expect(r.ok, isTrue);
       expect(r.credentials!.mcpUrl,
-          'http://tailarr-mcp.taila06ea9.ts.net:8100/mcp');
+          'http://tailarr-mcp.tail22bb22.ts.net:8100/mcp');
     });
 
     test('a cached MCP token is reused (no second mint call)', () async {

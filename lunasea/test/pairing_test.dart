@@ -54,8 +54,8 @@ class _CaptureAdapter implements HttpClientAdapter {
 
 PairingClient _client(_CaptureAdapter serve, _CaptureAdapter pair) {
   final c = PairingClient(
-    serveBaseUrl: 'https://ts.tail600657.ts.net',
-    pairBaseUrl: 'http://ts.tail600657.ts.net:8089',
+    serveBaseUrl: 'https://ts.tail33cc33.ts.net',
+    pairBaseUrl: 'http://ts.tail33cc33.ts.net:8089',
   );
   c.debugSetAdapters(serve: serve, pair: pair);
   return c;
@@ -140,7 +140,7 @@ void main() {
       final pair = _CaptureAdapter('{"ok":true,"person":"5a74ff15"}');
       final client = _clientSeq(serve, pair);
 
-      final started = await client.pairStart(device: 'Stephen’s iPhone');
+      final started = await client.pairStart(device: 'Alex’s iPhone');
       final approve = await client.pairApprove(started.code);
       final status = await client.pairStatus(started.pollId);
 
@@ -176,8 +176,8 @@ class _SequenceAdapter implements HttpClientAdapter {
 
 PairingClient _clientSeq(_SequenceAdapter serve, _CaptureAdapter pair) {
   final c = PairingClient(
-    serveBaseUrl: 'https://ts.tail600657.ts.net',
-    pairBaseUrl: 'http://ts.tail600657.ts.net:8089',
+    serveBaseUrl: 'https://ts.tail33cc33.ts.net',
+    pairBaseUrl: 'http://ts.tail33cc33.ts.net:8089',
   );
   c.debugSetAdapters(serve: serve, pair: pair);
   return c;

@@ -31,8 +31,8 @@ void main() {
 
   testWidgets('a second distinct server gets a de-duplicated name', (t) async {
     await ensureBooted();
-    const hostA = 'https://tailarr.tail95fc29.ts.net';
-    const hostB = 'https://tailarr.taila06ea9.ts.net';
+    const hostA = 'https://tailarr.tail44dd44.ts.net';
+    const hostB = 'https://tailarr.tail22bb22.ts.net';
 
     // First server → clean "Tailarr".
     expect(LunaProfileTools.serverProfileName(hostA), 'Tailarr');
@@ -41,25 +41,25 @@ void main() {
     // Second server (same controller hostname, different tailnet) → does NOT
     // reuse "Tailarr"; disambiguated by tailnet.
     final nameB = LunaProfileTools.serverProfileName(hostB);
-    expect(nameB, 'Tailarr (taila06ea9)');
+    expect(nameB, 'Tailarr (tail22bb22)');
     expect(nameB, isNot('Tailarr'));
     await seedServer(nameB, hostB);
 
     // Both profiles coexist, each pointing at its own server.
-    expect(LunaProfile.list, containsAll(['Tailarr', 'Tailarr (taila06ea9)']));
+    expect(LunaProfile.list, containsAll(['Tailarr', 'Tailarr (tail22bb22)']));
     expect(LunaBox.profiles.read('Tailarr')!.tailarrServerHost, hostA);
     expect(
-      LunaBox.profiles.read('Tailarr (taila06ea9)')!.tailarrServerHost,
+      LunaBox.profiles.read('Tailarr (tail22bb22)')!.tailarrServerHost,
       hostB,
     );
   });
 
   testWidgets('a server reuses its own profile, matched by host', (t) async {
     await ensureBooted();
-    const hostA = 'https://tailarr.tail95fc29.ts.net';
-    const hostB = 'https://tailarr.taila06ea9.ts.net';
+    const hostA = 'https://tailarr.tail44dd44.ts.net';
+    const hostB = 'https://tailarr.tail22bb22.ts.net';
     await seedServer('Tailarr', hostA);
-    await seedServer('Tailarr (taila06ea9)', hostB);
+    await seedServer('Tailarr (tail22bb22)', hostB);
 
     // Re-joining server A finds its existing profile (trailing slash and
     // all) — no duplicate is minted.
@@ -79,13 +79,13 @@ void main() {
   testWidgets('a third server on a taken base+tailnet falls back to a number',
       (t) async {
     await ensureBooted();
-    await seedServer('Tailarr', 'https://tailarr.tail95fc29.ts.net');
-    await seedServer('Tailarr (tail95fc29)', 'https://other.tail95fc29.ts.net');
+    await seedServer('Tailarr', 'https://tailarr.tail44dd44.ts.net');
+    await seedServer('Tailarr (tail44dd44)', 'https://other.tail44dd44.ts.net');
 
     // Another "tailarr" host on the SAME tailnet can't take base or
     // base+tailnet — numeric fallback keeps it distinct.
     final name = LunaProfileTools.serverProfileName(
-      'https://tailarr.tail95fc29.ts.net',
+      'https://tailarr.tail44dd44.ts.net',
     );
     // (Same host would normally reuse; this exercises the pure namer's
     // numeric branch when both base and base+tailnet are occupied.)
@@ -96,7 +96,7 @@ void main() {
       (t) async {
     await ensureBooted();
     final name = LunaProfileTools.serverProfileName(
-      'https://tailarr.tail95fc29.ts.net',
+      'https://tailarr.tail44dd44.ts.net',
       preferredName: 'Living Room',
     );
     expect(name, 'Living Room');
@@ -105,8 +105,8 @@ void main() {
   testWidgets('two servers sharing a display name still get distinct profiles',
       (t) async {
     await ensureBooted();
-    const hostA = 'https://tailarr.tail95fc29.ts.net';
-    const hostB = 'https://tailarr.taila06ea9.ts.net';
+    const hostA = 'https://tailarr.tail44dd44.ts.net';
+    const hostB = 'https://tailarr.tail22bb22.ts.net';
 
     final nameA =
         LunaProfileTools.serverProfileName(hostA, preferredName: 'Home');
@@ -116,7 +116,7 @@ void main() {
     // Second server also named "Home" — disambiguated, never a collision.
     final nameB =
         LunaProfileTools.serverProfileName(hostB, preferredName: 'Home');
-    expect(nameB, 'Home (taila06ea9)');
+    expect(nameB, 'Home (tail22bb22)');
     expect(nameB, isNot('Home'));
   });
 }

@@ -16,14 +16,14 @@ import 'package:lunasea/utils/tailnet.dart';
 void main() {
   group('isTailnetUrl', () {
     test('MagicDNS hosts are tailnet', () {
-      expect(isTailnetUrl('https://sonarr.tail95fc29.ts.net'), isTrue);
-      expect(isTailnetUrl('https://sonarr.tail95fc29.ts.net/activity/queue'),
+      expect(isTailnetUrl('https://sonarr.tail44dd44.ts.net'), isTrue);
+      expect(isTailnetUrl('https://sonarr.tail44dd44.ts.net/activity/queue'),
           isTrue);
       // Case and a trailing root dot must not defeat it.
-      expect(isTailnetUrl('HTTPS://Sonarr.Tail95FC29.TS.NET'), isTrue);
-      expect(isTailnetUrl('https://sonarr.tail95fc29.ts.net./'), isTrue);
+      expect(isTailnetUrl('HTTPS://Sonarr.Tail44DD44.TS.NET'), isTrue);
+      expect(isTailnetUrl('https://sonarr.tail44dd44.ts.net./'), isTrue);
       // Explicit port is still a tailnet host.
-      expect(isTailnetUrl('http://radarr.tail95fc29.ts.net:7878'), isTrue);
+      expect(isTailnetUrl('http://radarr.tail44dd44.ts.net:7878'), isTrue);
     });
 
     test('tailnet IP literals are tailnet', () {
@@ -51,7 +51,7 @@ void main() {
       // A ts.net string that is not the HOST must not match.
       expect(isTailnetUrl('https://evil.example.com/?x=a.ts.net'), isFalse);
       // Non-http schemes never route anywhere.
-      expect(isTailnetUrl('ftp://sonarr.tail95fc29.ts.net'), isFalse);
+      expect(isTailnetUrl('ftp://sonarr.tail44dd44.ts.net'), isFalse);
       expect(isTailnetUrl('not a url'), isFalse);
     });
   });
@@ -59,7 +59,7 @@ void main() {
   group('linkDestinationFor', () {
     test('tailnet → in-app browser, everything else → system browser', () {
       expect(
-        linkDestinationFor('https://sonarr.tail95fc29.ts.net'),
+        linkDestinationFor('https://sonarr.tail44dd44.ts.net'),
         LinkDestination.tailnetBrowser,
       );
       expect(
@@ -130,8 +130,8 @@ void main() {
 
     test('a tailnet URL goes to the in-app browser, not the system one',
         () async {
-      await 'https://sonarr.tail95fc29.ts.net'.openLink();
-      expect(tailnet, ['https://sonarr.tail95fc29.ts.net']);
+      await 'https://sonarr.tail44dd44.ts.net'.openLink();
+      expect(tailnet, ['https://sonarr.tail44dd44.ts.net']);
       expect(system, isEmpty);
       // A success is silent — the warnings below must mean something.
       expect(await settledLogs(), isEmpty);
@@ -162,9 +162,9 @@ void main() {
         tailnet.add(url);
         return false;
       };
-      await 'https://sonarr.tail95fc29.ts.net'.openLink();
-      expect(tailnet, ['https://sonarr.tail95fc29.ts.net']);
-      expect(system, ['https://sonarr.tail95fc29.ts.net']);
+      await 'https://sonarr.tail44dd44.ts.net'.openLink();
+      expect(tailnet, ['https://sonarr.tail44dd44.ts.net']);
+      expect(system, ['https://sonarr.tail44dd44.ts.net']);
 
       // The original bug was an APPARENT SUCCESS: Safari opened, nothing was
       // logged, the user got a bare DNS error. A silent fallback here would
@@ -179,8 +179,8 @@ void main() {
     test('with no in-app browser registered, the fallback is reported',
         () async {
       tailnetLinkOpener = null;
-      await 'https://sonarr.tail95fc29.ts.net'.openLink();
-      expect(system, ['https://sonarr.tail95fc29.ts.net']);
+      await 'https://sonarr.tail44dd44.ts.net'.openLink();
+      expect(system, ['https://sonarr.tail44dd44.ts.net']);
 
       final logs = await settledLogs();
       expect(logs, hasLength(1));

@@ -93,7 +93,7 @@ void main() {
       expect(
         isTailscaleConnectFailure(of(DioExceptionType.unknown,
             error: 'HttpException: Proxy failed to establish tunnel '
-                '(502 Bad Gateway), uri = //radarr.tail600657.ts.net:443')),
+                '(502 Bad Gateway), uri = //radarr.tail33cc33.ts.net:443')),
         isTrue,
       );
     });

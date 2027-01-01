@@ -303,7 +303,7 @@ class LunaNtfy {
   /// the shared-state slice. Without this a deleted profile's credentials stay
   /// live — the NSE + background isolate fetch every slice, so pushes keep
   /// authenticating to the removed server, and a later same-named profile
-  /// adopts the orphaned inbox/creds. See docs/security-audit-2026-07-28.md (H4).
+  /// adopts the orphaned inbox/creds. See the security review of July 28, 2026 (H4).
   Future<void> purgeProfileName(String name) async {
     if (name.isEmpty) return;
 
@@ -666,7 +666,7 @@ class NtfySync {
   static void _compact([int count = INBOX_LIMIT]) {
     if (LunaBox.notifications.size <= count) return;
     // Cap PER PROFILE, not globally — a busy profile must not evict another
-    // profile's inbox. See docs/security-audit-2026-07-28.md (M1).
+    // profile's inbox. See the security review of July 28, 2026 (M1).
     final byProfile = <String, List<LunaNotification>>{};
     for (final n in LunaBox.notifications.data) {
       (byProfile[n.profile] ??= []).add(n);

@@ -54,7 +54,7 @@ enum NotificationsDatabase<T> with LunaTableMixin<T> {
   /// ntfy bearer (sent as `Authorization: Bearer`) and PUSH_TOKEN is the APNs
   /// device token — neither belongs in a shared/cloud export. Both re-mint on
   /// restore (ntfy re-fetches from the gateway; push re-registers). See
-  /// docs/security-audit-2026-07-28.md (H2).
+  /// the security review of July 28, 2026 (H2).
   @override
   List<NotificationsDatabase> get blockedFromImportExport {
     return [

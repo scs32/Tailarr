@@ -28,7 +28,7 @@ TailscaleStatus _status({
 }
 
 TailscaleNode _peer({required bool online}) => TailscaleNode(
-      hostName: online ? 'tailarr' : 'truenas-ts',
+      hostName: online ? 'tailarr' : 'nas',
       dnsName: '',
       ips: const ['100.64.0.2'],
       online: online,

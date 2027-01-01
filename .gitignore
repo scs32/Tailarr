@@ -1,4 +1,4 @@
 .DS_Store
 
-# Agent worktrees (see ops/CLAUDE.md) — never committed.
+# Work folders, never committed.
 .claude/

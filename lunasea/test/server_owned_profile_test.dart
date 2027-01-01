@@ -10,14 +10,14 @@ void main() {
     test('derives a clean name from the server host', () {
       expect(
         LunaProfileTools.serverProfileBaseName(
-            'https://tailarr.tail95fc29.ts.net'),
+            'https://tailarr.tail44dd44.ts.net'),
         'Tailarr',
       );
     });
 
     test('handles a bare host without a scheme', () {
       expect(
-        LunaProfileTools.serverProfileBaseName('tailarr.taila06ea9.ts.net'),
+        LunaProfileTools.serverProfileBaseName('tailarr.tail22bb22.ts.net'),
         'Tailarr',
       );
     });

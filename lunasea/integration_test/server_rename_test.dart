@@ -46,7 +46,7 @@ void main() {
   testWidgets('rename moves the profile and all its name-keyed state',
       (t) async {
     await reset();
-    const host = 'https://tailarr.tail95fc29.ts.net';
+    const host = 'https://tailarr.tail44dd44.ts.net';
     await seed('Tailarr', host);
 
     final target = await LunaProfileTools()
@@ -84,7 +84,7 @@ void main() {
   testWidgets('rename de-duplicates against a different existing profile',
       (t) async {
     await reset();
-    const host = 'https://tailarr.tail95fc29.ts.net';
+    const host = 'https://tailarr.tail44dd44.ts.net';
     // A user's own (non-server) profile already holds the target name.
     await LunaBox.profiles.update('Living Room', LunaProfile());
     await seed('Tailarr', host);
@@ -92,15 +92,15 @@ void main() {
     final target = await LunaProfileTools()
         .renameServerOwnedProfile(LunaProfile.get('Tailarr'), 'Living Room');
     // Escalates to the tailnet-disambiguated name rather than clobbering.
-    expect(target, 'Living Room (tail95fc29)');
+    expect(target, 'Living Room (tail44dd44)');
     expect(LunaBox.profiles.contains('Living Room'), isTrue);
     expect(LunaBox.profiles.read('Living Room')!.serverOwned, isFalse);
-    expect(LunaBox.profiles.contains('Living Room (tail95fc29)'), isTrue);
+    expect(LunaBox.profiles.contains('Living Room (tail44dd44)'), isTrue);
   });
 
   testWidgets('rename is a no-op when the name already matches', (t) async {
     await reset();
-    const host = 'https://tailarr.tail95fc29.ts.net';
+    const host = 'https://tailarr.tail44dd44.ts.net';
     await seed('Living Room', host);
 
     final target = await LunaProfileTools().renameServerOwnedProfile(

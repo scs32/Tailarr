@@ -48,8 +48,8 @@ class _OneAdapter implements HttpClientAdapter {
 
 PairingClient _client(HttpClientAdapter serve, HttpClientAdapter pair) {
   final c = PairingClient(
-    serveBaseUrl: 'https://ts.tail600657.ts.net',
-    pairBaseUrl: 'http://ts.tail600657.ts.net:8089',
+    serveBaseUrl: 'https://ts.tail33cc33.ts.net',
+    pairBaseUrl: 'http://ts.tail33cc33.ts.net:8089',
   );
   c.debugSetAdapters(serve: serve, pair: pair);
   return c;
@@ -73,11 +73,11 @@ void main() {
     });
 
     test('a server-badged profile approves and resolves both bases', () {
-      final p = profile(host: 'https://ts.tail600657.ts.net');
+      final p = profile(host: 'https://ts.tail33cc33.ts.net');
       expect(QuickConnect.canApprove(p), isTrue);
-      expect(QuickConnect.serveBase(p), 'https://ts.tail600657.ts.net');
+      expect(QuickConnect.serveBase(p), 'https://ts.tail33cc33.ts.net');
       // approve leg = raw netns pairing port on the same controller host.
-      expect(QuickConnect.pairBase(p), 'http://ts.tail600657.ts.net:8089');
+      expect(QuickConnect.pairBase(p), 'http://ts.tail33cc33.ts.net:8089');
       expect(QuickConnect.clientFor(p), isNotNull);
     });
 
@@ -96,7 +96,7 @@ void main() {
     });
 
     test('start → approve → status(token): stores the minted bearer', () async {
-      final p = profile(host: 'https://ts.tail600657.ts.net');
+      final p = profile(host: 'https://ts.tail33cc33.ts.net');
       final serve = _SeqAdapter([
         '{"code":"ABCD-1234","poll_id":"p-1"}', // start
         '{"status":"approved","token":"tailarr-tok-self"}', // status
@@ -115,7 +115,7 @@ void main() {
       // Reconnect over a working token must be inert — no duplicate token in the
       // server's .tokens.json. The serve adapter would mint 'tailarr-tok-NEW' if
       // the mint legs ran; they must not.
-      final p = profile(host: 'https://ts.tail600657.ts.net')
+      final p = profile(host: 'https://ts.tail33cc33.ts.net')
         ..serverAdminToken = 'tailarr-tok-existing';
       final serve = _SeqAdapter([
         '{"code":"ABCD-1234","poll_id":"p-1"}',
@@ -140,7 +140,7 @@ void main() {
 
     test('a stored bearer that FAILS its probe falls through to minting a fresh '
         'one', () async {
-      final p = profile(host: 'https://ts.tail600657.ts.net')
+      final p = profile(host: 'https://ts.tail33cc33.ts.net')
         ..serverAdminToken = 'tailarr-tok-stale';
       final serve = _SeqAdapter([
         '{"code":"ABCD-1234","poll_id":"p-1"}',
@@ -158,7 +158,7 @@ void main() {
     });
 
     test('approve refused → refused, no token stored', () async {
-      final p = profile(host: 'https://ts.tail600657.ts.net');
+      final p = profile(host: 'https://ts.tail33cc33.ts.net');
       final serve = _SeqAdapter(['{"code":"ABCD-1234","poll_id":"p-1"}']);
       final pair = _OneAdapter(
           '{"ok":false,"error":"no server badge"}', status: 403);

@@ -65,7 +65,7 @@ class _CaptureAdapter implements HttpClientAdapter {
 }
 
 NtfyGatewayClient _gatewayWith(_CaptureAdapter adapter) {
-  final client = NtfyGatewayClient(host: 'tailarr-gate.taila06ea9.ts.net');
+  final client = NtfyGatewayClient(host: 'tailarr-gate.tail22bb22.ts.net');
   client.httpClient.httpClientAdapter = adapter;
   return client;
 }

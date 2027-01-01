@@ -56,7 +56,7 @@ class _CaptureAdapter implements HttpClientAdapter {
 }
 
 NtfyGatewayClient _clientWith(_CaptureAdapter adapter) {
-  final client = NtfyGatewayClient(host: 'tailarr-gate.taila06ea9.ts.net');
+  final client = NtfyGatewayClient(host: 'tailarr-gate.tail22bb22.ts.net');
   client.httpClient.httpClientAdapter = adapter;
   return client;
 }
@@ -66,8 +66,8 @@ void main() {
     test('parses the full available payload', () {
       final self = JellyfinSelf.fromJson({
         'ok': true,
-        'url': 'https://jellyfin.taila06ea9.ts.net/',
-        'username': 'stephen',
+        'url': 'https://jellyfin.tail22bb22.ts.net/',
+        'username': 'alex',
         'has_password': true,
         'quick_connect_enabled': true,
         'libraries': [
@@ -79,8 +79,8 @@ void main() {
       expect(self.ok, isTrue);
       expect(self.isAvailable, isTrue);
       // Trailing slash trimmed like the other gateway URL fields.
-      expect(self.url, 'https://jellyfin.taila06ea9.ts.net');
-      expect(self.username, 'stephen');
+      expect(self.url, 'https://jellyfin.tail22bb22.ts.net');
+      expect(self.username, 'alex');
       expect(self.hasPassword, isTrue);
       expect(self.quickConnectEnabled, isTrue);
       expect(self.libraries.map((l) => l.name), ['Movies', 'TV Shows']);
@@ -89,7 +89,7 @@ void main() {
 
     test('stopped pod: ok with empty url, still available', () {
       final self = JellyfinSelf.fromJson(
-        {'ok': true, 'url': '', 'username': 'stephen'},
+        {'ok': true, 'url': '', 'username': 'alex'},
         statusCode: 200,
       );
       expect(self.isAvailable, isTrue);

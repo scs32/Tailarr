@@ -383,6 +383,6 @@ extension on RadarrMovie {
   /// Null-safe alphabetical sort key. `sortTitle` is nullable on the wire; a
   /// version-skewed/hostile server that omits it would otherwise crash the
   /// whole catalogue during sort (which runs inside the list builder). Falls
-  /// back to `title`, then empty. See docs/security-audit-2026-07-28.md (H3).
+  /// back to `title`, then empty. See the security review of July 28, 2026 (H3).
   String get radarrSortKey => (sortTitle ?? title ?? '').toLowerCase();
 }

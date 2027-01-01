@@ -24,7 +24,7 @@ class LogRedactor {
     // (Sonarr/Radarr/Lidarr/Tautulli/SABnzbd pass apikey in the query string).
     // `value3` is SABnzbd's rename-mode slot that carries a job password
     // (setJobPassword) — a failed request's DioException embeds the URI, so
-    // scrub it here. See docs/security-audit-2026-07-28.md (L2).
+    // scrub it here. See the security review of July 28, 2026 (L2).
     _Rule(
       RegExp(r'''([?&](?:api[_-]?key|api[_-]?token|token|passwd|password|value3)=)[^&\s"']+''',
           caseSensitive: false),
@@ -76,7 +76,7 @@ class LogRedactor {
     // App-internal secret fields: any JSON key ending in key/pass/token —
     // sonarrKey, radarrKey, nzbgetPass, serverAdminToken, tailscaleAuthKey, …
     // These surface e.g. in a FormatException snippet from a failed backup
-    // import. See docs/security-audit-2026-07-28.md (L3).
+    // import. See the security review of July 28, 2026 (L3).
     _Rule(
       RegExp(r'''("[A-Za-z]*(?:key|pass|password|token)"\s*:\s*")[^"]*''',
           caseSensitive: false),

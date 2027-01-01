@@ -82,7 +82,7 @@ class GatewayJellyfinSync {
       // module. Enable on ok; disable only on a definite "no such module"
       // (old server / endpoint gone) or a definite "no Jellyfin badge";
       // preserve the stored state on everything else (unassigned / generic
-      // refusal / malformed). See docs/security-audit-2026-07-28.md (M2).
+      // refusal / malformed). See the security review of July 28, 2026 (M2).
       bool? authoritative;
       if (self.isAvailable) {
         authoritative = true;

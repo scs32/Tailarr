@@ -48,25 +48,25 @@ void main() {
         identity: 'default',
         proxyPort: 41641,
         backendState: 'Running',
-        tailnetName: 'stephen@example.com',
-        magicDnsSuffix: 'taila06ea9.ts.net',
+        tailnetName: 'alex@example.com',
+        magicDnsSuffix: 'tail22bb22.ts.net',
         self: TailscaleNode(
           hostName: 'tailarr-app',
-          dnsName: 'tailarr-app.taila06ea9.ts.net',
+          dnsName: 'tailarr-app.tail22bb22.ts.net',
           ips: ['100.64.0.1', 'fd7a:115c:a1e0::1'],
           online: true,
         ),
         peers: [
           TailscaleNode(
             hostName: 'tailarr',
-            dnsName: 'tailarr.taila06ea9.ts.net',
+            dnsName: 'tailarr.tail22bb22.ts.net',
             ips: ['100.64.0.2'],
             online: true,
           ),
           TailscaleNode(
-            hostName: 'truenas-ts',
-            dnsName: 'truenas-ts.taila06ea9.ts.net',
-            ips: ['100.108.88.87'],
+            hostName: 'nas',
+            dnsName: 'nas.tail22bb22.ts.net',
+            ips: ['100.64.1.8'],
             online: false,
             routes: ['192.168.64.0/24'],
           ),
@@ -76,13 +76,13 @@ void main() {
 
     expect(find.text('Connected', findRichText: true), findsOneWidget);
     expect(find.text('tailarr-app', findRichText: true), findsOneWidget);
-    expect(find.text('tailarr-app.taila06ea9.ts.net', findRichText: true), findsOneWidget);
+    expect(find.text('tailarr-app.tail22bb22.ts.net', findRichText: true), findsOneWidget);
     expect(find.text('100.64.0.1\nfd7a:115c:a1e0::1', findRichText: true), findsOneWidget);
     expect(find.text('127.0.0.1:41641', findRichText: true), findsOneWidget);
     expect(find.text('1 of 2 online', findRichText: true), findsOneWidget);
     expect(find.text('tailarr', findRichText: true), findsOneWidget);
     expect(find.text('Online', findRichText: true), findsOneWidget);
-    expect(find.text('truenas-ts', findRichText: true), findsOneWidget);
+    expect(find.text('nas', findRichText: true), findsOneWidget);
     expect(find.text('Offline', findRichText: true), findsOneWidget);
     expect(find.text('Routes: 192.168.64.0/24', findRichText: true), findsOneWidget);
 
@@ -123,7 +123,7 @@ void main() {
         peers: [
           TailscaleNode(
             hostName: 'tailarr',
-            dnsName: 'tailarr.taila06ea9.ts.net',
+            dnsName: 'tailarr.tail22bb22.ts.net',
             ips: ['100.64.0.2'],
             online: true,
           ),
@@ -158,7 +158,7 @@ void main() {
         peers: [
           TailscaleNode(
             hostName: 'tailarr',
-            dnsName: 'tailarr.taila06ea9.ts.net',
+            dnsName: 'tailarr.tail22bb22.ts.net',
             ips: ['100.64.0.2'],
             online: false,
           ),

@@ -100,7 +100,7 @@ class _Sorter {
 
   // Null-safe predicates: `monitored`/`ended` are nullable on the wire;
   // force-unwrapping crashed the catalogue when a skewed/hostile server omitted
-  // a field. Treat absent as false. See docs/security-audit-2026-07-28.md (H3).
+  // a field. Treat absent as false. See the security review of July 28, 2026 (H3).
   List<SonarrSeries> _monitored(List<SonarrSeries> series) =>
       series.where((s) => s.monitored == true).toList();
 

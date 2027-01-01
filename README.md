@@ -40,7 +40,7 @@ resolves `*.ts.net` names to their tailnet IP from the node's own peer list.
 | Host form | Example | Notes |
 |---|---|---|
 | MagicDNS FQDN + port | `http://sonarr.tail1234.ts.net:8989` | the service's own port |
-| Tailscale IP + port | `http://100.66.77.18:8989` | IPv4 or IPv6 (`fd7a:115c:a1e0::…`) |
+| Tailscale IP + port | `http://100.64.1.18:8989` | IPv4 or IPv6 (`fd7a:115c:a1e0::…`) |
 | MagicDNS FQDN, HTTPS, no port | `https://sonarr.tail1234.ts.net` | when the host is published with [`tailscale serve`](https://tailscale.com/kb/1242/tailscale-serve) (TLS on 443) |
 | Bare MagicDNS short name + port | `http://sonarr:8989` | resolved from the tailnet peer list; if no peer matches, falls back to system DNS (so LAN hostnames still work) |
 
@@ -82,7 +82,7 @@ npm run generate        # code generation (Hive, Retrofit, i18n)
 npm run build:ios       # or build:android / build:macos / ...
 ```
 
-See `CLAUDE.md` for detailed build notes, iOS signing, and Tailscale gotchas.
+See `CLAUDE.md` for notes about building and signing.
 
 ## Releases
 
