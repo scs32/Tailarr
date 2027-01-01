@@ -44,6 +44,11 @@ bool gatewaySyncThrottled({
 Future<NtfyGatewayClient> gatewayClient() async {
   final override = debugGatewayClientBuilder;
   if (override != null) return override();
+  return NtfyGatewayClient(host: await gatewayHost());
+}
+
+/// The name that the gateway is dialed by, see [gatewayClient].
+Future<String> gatewayHost() async {
   var host = NtfyGatewayClient.DEFAULT_HOST;
   try {
     final suffix = (await IO.tailscaleStatus())?.magicDnsSuffix;
@@ -54,5 +59,5 @@ Future<NtfyGatewayClient> gatewayClient() async {
     // Status unavailable (node not up yet / web) — the bare name is the
     // fallback, matching the pre-FQDN behaviour.
   }
-  return NtfyGatewayClient(host: host);
+  return host;
 }

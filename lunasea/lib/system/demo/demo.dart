@@ -19,6 +19,16 @@ class DemoMode {
   /// any request to it and answers from `assets/demo/`.
   static const String host = 'https://demo.tailarr';
 
+  static const String _posters = '$host/posters/';
+
+  /// The address of a poster that comes with the app, for the made-up servers.
+  static String poster(String name) => '$_posters$name.jpg';
+
+  /// The file behind such an address, or null for a picture on the web.
+  static String? posterAsset(String url) => url.startsWith(_posters)
+      ? 'assets/demo/posters/${url.substring(_posters.length)}'
+      : null;
+
   /// True while the active profile is the demo profile.
   static bool get active => LunaProfile.current.demo;
 

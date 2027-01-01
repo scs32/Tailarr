@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lunasea/core.dart';
+import 'package:lunasea/system/demo/demo.dart';
 
 class LunaNetworkImage extends ClipRRect {
   LunaNetworkImage({
@@ -45,10 +46,7 @@ class LunaNetworkImage extends ClipRRect {
                     fadeOutDuration: const Duration(milliseconds: 1),
                     placeholder: MemoryImage(kTransparentImage),
                     fit: BoxFit.cover,
-                    image: LunaNetworkImageProvider(
-                      url: url!,
-                      headers: headers?.cast<String, String>(),
-                    ).imageProvider,
+                    image: _picture(url!, headers),
                     imageErrorBuilder: (context, error, stack) => SizedBox(
                       height: height,
                       width: width,
@@ -62,4 +60,13 @@ class LunaNetworkImage extends ClipRRect {
           clipBehavior: Clip.antiAlias,
           borderRadius: BorderRadius.circular(LunaUI.BORDER_RADIUS),
         );
+
+  static ImageProvider _picture(String url, Map? headers) {
+    final asset = DemoMode.posterAsset(url);
+    if (asset != null) return AssetImage(asset);
+    return LunaNetworkImageProvider(
+      url: url,
+      headers: headers?.cast<String, String>(),
+    ).imageProvider;
+  }
 }

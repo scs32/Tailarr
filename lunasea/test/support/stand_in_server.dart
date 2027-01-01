@@ -41,11 +41,21 @@ class Call {
 
 /// What the stand-in says to it.
 class Answer {
-  const Answer(this.status, this.body, {this.type = 'application/json'});
+  const Answer(this.status, this.body, {this.type = 'application/json'})
+      : lines = null;
 
   Answer.json(Object body, [this.status = 200])
       : body = json.encode(body),
-        type = 'application/json';
+        type = 'application/json',
+        lines = null;
+
+  /// An answer that comes line by line, as the conversation's does.
+  Answer.lines(Stream<Object> this.lines)
+      : status = 200,
+        body = '',
+        type = 'application/x-ndjson';
+
+  final Stream<Object>? lines;
 
   final int status;
   final String body;
@@ -166,7 +176,14 @@ class _Response extends Stream<List<int>> implements HttpClientResponse {
     void Function()? onDone,
     bool? cancelOnError,
   }) =>
-      Stream<List<int>>.value(Uint8List.fromList(utf8.encode(answer.body)))
+      (answer.lines?.map(
+                (line) => Uint8List.fromList(
+                  utf8.encode(line is String ? line : '${json.encode(line)}\n'),
+                ),
+              ) ??
+              Stream<List<int>>.value(
+                Uint8List.fromList(utf8.encode(answer.body)),
+              ))
           .listen(onData,
               onError: onError, onDone: onDone, cancelOnError: cancelOnError);
 
@@ -185,6 +202,7 @@ Future<void> openProfiles(Map<String, LunaProfile> profiles) async {
   }
   final none = Uint8List(0);
   await Hive.openBox<dynamic>('alerts', bytes: none);
+  await Hive.openBox<dynamic>('chats', bytes: none);
   await Hive.openBox<LunaExternalModule>('external_modules', bytes: none);
   await Hive.openBox<LunaIndexer>('indexers', bytes: none);
   await Hive.openBox<LunaLog>('logs', bytes: none);
