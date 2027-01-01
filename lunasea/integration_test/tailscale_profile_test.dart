@@ -20,7 +20,7 @@ void main() {
     LunaSeaDatabase.TAILSCALE_ENABLED.update(true);
     LunaSeaDatabase.TAILSCALE_AUTH_KEY.update('tskey-auth-legacy');
 
-    LunaDatabase().migrateGlobalTailscaleToProfile();
+    await LunaDatabase().migrateGlobalTailscaleToProfile();
 
     final profile = LunaProfile.current;
     expect(profile.tailscaleEnabled, isTrue);
@@ -36,7 +36,7 @@ void main() {
     // Second run is a no-op — the profile keeps its values.
     profile.tailscaleAuthKey = 'tskey-auth-newer';
     profile.save();
-    LunaDatabase().migrateGlobalTailscaleToProfile();
+    await LunaDatabase().migrateGlobalTailscaleToProfile();
     expect(LunaProfile.current.tailscaleAuthKey, 'tskey-auth-newer');
     expect(LunaProfile.current.tailscaleIdentity, 'default');
   });
