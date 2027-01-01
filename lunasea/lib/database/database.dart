@@ -3,6 +3,7 @@ import 'package:lunasea/database/encryption.dart';
 import 'package:lunasea/database/models/profile.dart';
 import 'package:lunasea/database/table.dart';
 import 'package:lunasea/database/tables/lunasea.dart';
+import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/system/filesystem/filesystem.dart';
 import 'package:lunasea/system/platform.dart';
 import 'package:lunasea/utils/profile_tools.dart';
@@ -43,7 +44,7 @@ class LunaDatabase {
   Future<void> open() async {
     await LunaBox.open();
     if (LunaBox.profiles.isEmpty) await bootstrap();
-    migrateGlobalTailscaleToProfile();
+    await migrateGlobalTailscaleToProfile();
     await migrateLegacyServerProfiles();
   }
 
@@ -90,7 +91,10 @@ class LunaDatabase {
       // Rename at the box level (no LunaState/router — the UI isn't up yet):
       // clone under the new key, repoint the active pointer, drop the old.
       final renamed = LunaProfile.clone(profile)..serverOwned = true;
+      final chats = ChatStore.ownerOf(name);
       await LunaBox.profiles.update(desired, renamed);
+      // While both names are there, so that they always belong to one of them.
+      await ChatStore.move(chats, ChatStore.ownerOf(desired));
       if (LunaSeaDatabase.ENABLED_PROFILE.read() == name) {
         await LunaSeaDatabase.ENABLED_PROFILE.update(desired);
       }
@@ -102,19 +106,21 @@ class LunaDatabase {
   /// table. Move them onto the enabled profile with identity 'default' —
   /// the name tailscale_embed migrates the legacy node state to — so the
   /// existing enrollment survives the upgrade untouched.
-  void migrateGlobalTailscaleToProfile() {
+  Future<void> migrateGlobalTailscaleToProfile() async {
     final enabled = LunaSeaDatabase.TAILSCALE_ENABLED.read();
     final authKey = LunaSeaDatabase.TAILSCALE_AUTH_KEY.read();
     if (!enabled && authKey.isEmpty) return;
 
-    final profile = LunaBox.profiles.read(
-      LunaSeaDatabase.ENABLED_PROFILE.read(),
-    );
+    final name = LunaSeaDatabase.ENABLED_PROFILE.read();
+    final profile = LunaBox.profiles.read(name);
     if (profile != null) {
+      final chats = ChatStore.ownerOf(name);
       profile.tailscaleEnabled = enabled;
       profile.tailscaleAuthKey = authKey;
       profile.tailscaleIdentity = 'default';
-      profile.save();
+      final moved = ChatStore.move(chats, ChatStore.ownerOf(name));
+      await profile.save();
+      await moved;
     }
 
     LunaSeaDatabase.TAILSCALE_ENABLED.update(false);

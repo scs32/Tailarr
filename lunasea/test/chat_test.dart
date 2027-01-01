@@ -12,8 +12,10 @@ import 'package:hive_ce/hive.dart';
 
 import 'package:lunasea/core.dart';
 import 'package:lunasea/database/config.dart';
+import 'package:lunasea/database/database.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
+import 'package:lunasea/modules/chat/widgets/home.dart';
 import 'package:lunasea/modules/chat/widgets/turn.dart';
 import 'package:lunasea/modules/voice/widgets/assistant_view.dart';
 import 'package:lunasea/router/router.dart';
@@ -1038,6 +1040,61 @@ void main() {
           'The House',
         );
       });
+    });
+
+    /// A profile as an older version left it: joined, but without a name from the
+    /// server and without an identity of its own. And one conversation.
+    Future<void> fromAnOlderVersion(
+      WidgetTester tester, {
+      bool joined = true,
+    }) async {
+      const name = LunaProfile.DEFAULT_PROFILE;
+      await tester.runAsync(() async {
+        await LunaBox.profiles.clear();
+        await LunaBox.profiles.update(
+          name,
+          serverProfile()..tailscaleEnabled = joined,
+        );
+      });
+      LunaSeaDatabase.ENABLED_PROFILE.update(name);
+      state(tester).reset();
+      await write(tester, 'From before');
+      talks.last.end('a1');
+      await settle(tester);
+    }
+
+    void stillThere(WidgetTester tester) {
+      state(tester).reset();
+      expect(ChatStore.lost, isEmpty);
+      expect(state(tester).earlier.single.title, 'From before');
+    }
+
+    check('stay with a profile that gets its name at the start',
+        (tester) async {
+      await fromAnOlderVersion(tester);
+      await tester.runAsync(LunaDatabase().migrateLegacyServerProfiles);
+      expect(LunaProfile.list, ['Tailarr']);
+      stillThere(tester);
+    });
+
+    check('stay with a profile that gets its identity at the start',
+        (tester) async {
+      await fromAnOlderVersion(tester, joined: false);
+      LunaSeaDatabase.TAILSCALE_ENABLED.update(true);
+      await tester.runAsync(LunaDatabase().migrateGlobalTailscaleToProfile);
+      expect(LunaProfile.current.tailscaleIdentity, 'default');
+      stillThere(tester);
+    });
+
+    check('stay after an old backup was restored', (tester) async {
+      await fromAnOlderVersion(tester);
+      final backup = LunaConfig().export();
+      await tester.runAsync(
+        () => LunaConfig().import(tester.element(find.byType(ChatHome)), backup),
+      );
+      expect(LunaProfile.list, ['Tailarr']);
+      await settle(tester);
+      stillThere(tester);
     });
 
     check('stay with a profile that gets its identity later', (tester) async {
