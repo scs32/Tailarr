@@ -241,7 +241,7 @@ class Conversation {
   final String owner;
   DateTime changed;
 
-  /// The id in the last line of the last answer that came to its end.
+  /// The id of the answer whose questions are open. A yes in words is for them.
   String? after;
   final List<ChatTurn> turns = [];
 

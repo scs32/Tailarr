@@ -437,6 +437,31 @@ void main() {
         });
       });
     }
+
+    check('“Yes” once more after “busy” is for the same questions',
+        (tester) async {
+      await twoQuestions(tester);
+      await write(tester, 'Yes');
+      problem('busy');
+      await settle(tester);
+      await tester.tap(button('Try Again'));
+      await settle(tester);
+      expect(sent(), containsPair('message', 'Yes'));
+      expect(sent(), containsPair('after', 'a1'));
+    });
+
+    check('“Yes” after a tap is for the other question', (tester) async {
+      await twoQuestions(tester);
+      await tester.tap(inQuestion('“The Example”', 'Yes'));
+      await settle(tester);
+      talks.last
+        ..done('Requested “The Example”.')
+        ..end('a2');
+      await settle(tester);
+      expect(button('Yes'), findsOneWidget);
+      await write(tester, 'Yes');
+      expect(sent(), containsPair('after', 'a1'));
+    });
   });
 
   group('A change', () {

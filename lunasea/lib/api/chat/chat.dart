@@ -103,7 +103,8 @@ class ChatProblem extends ChatEvent {
 class ChatEnd extends ChatEvent {
   const ChatEnd(this.answer, {required this.complete});
 
-  /// The next message brings it back as `after`. Only then a yes counts.
+  /// What the next message brings back as `after`, when this was the whole answer
+  /// to a message. Only then a yes counts.
   final String answer;
   final bool complete;
 }

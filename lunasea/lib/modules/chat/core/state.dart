@@ -336,8 +336,12 @@ class ChatState extends LunaModuleState {
         turn.why = event.why;
         turn.problem = event.text;
       case ChatEnd():
-        conversation.after = event.answer;
         turn.end(whole: event.complete);
+        // ⚠️ A yes is for the questions of this answer. After a tap, or when
+        // nothing came of a message, the ones from before are still open.
+        if (event.complete && turn.tapped == null) {
+          conversation.after = event.answer;
+        }
         if (!event.complete && turn.cameToNothing) turn.giveBack();
     }
   }
