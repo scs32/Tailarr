@@ -21,8 +21,8 @@ enum TalkPhase { off, opening, open }
 /// speaker and the line between them. What is said there goes to [ChatState].
 ///
 /// ⚠️ An open line costs money, also in silence. It's closed when the server
-/// says so, when the person hangs up, when another conversation or profile
-/// comes, and when the app goes to the background.
+/// says so, when the person hangs up, when they leave the page, when another
+/// conversation or profile comes, and when the app goes to the background.
 class TalkState extends LunaModuleState implements ChatLine {
   TalkState(
     this._chat, {
@@ -151,6 +151,13 @@ class TalkState extends LunaModuleState implements ChatLine {
     _phase = TalkPhase.open;
     notifyListeners();
     return true;
+  }
+
+  /// The conversation isn't on the screen any more. Then nobody would see that
+  /// the microphone is on, and nobody could hang up.
+  void leave() {
+    if (_phase == TalkPhase.off) return;
+    _over('You left the conversation, so the line was closed.');
   }
 
   @override

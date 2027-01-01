@@ -26,6 +26,7 @@ import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
 import 'package:lunasea/modules/voice/core/voice_credentials.dart';
 import 'package:lunasea/modules/voice/routes/voice/route.dart';
 import 'package:lunasea/router/router.dart';
+import 'package:lunasea/router/routes/dashboard.dart';
 
 import 'support/stand_in_server.dart';
 
@@ -93,6 +94,10 @@ class Sound extends VoiceAudioIO {
   static bool allowed = true;
   static Completer<void>? asking;
   static Completer<void>? starting;
+  static Completer<void>? ending;
+
+  /// What happened to the one sound of the phone, in this order.
+  static final List<String> order = [];
   final List<Uint8List> played = [];
   void Function(Uint8List)? microphone;
   bool off = true;
@@ -105,6 +110,7 @@ class Sound extends VoiceAudioIO {
 
   @override
   Future<void> startPlayback() async {
+    order.add('starts');
     await starting?.future;
     off = false;
   }
@@ -115,7 +121,11 @@ class Sound extends VoiceAudioIO {
   @override
   void feedPlayback(Uint8List pcm24) => played.add(pcm24);
   @override
-  Future<void> dispose() async => off = true;
+  Future<void> dispose() async {
+    off = true;
+    await ending?.future;
+    order.add('off');
+  }
 }
 
 /// [ms] milliseconds of a loud tone, or of silence.
@@ -155,7 +165,8 @@ void main() {
     sounds.clear();
     screen.clear();
     Sound.allowed = true;
-    Sound.asking = Sound.starting = null;
+    Sound.asking = Sound.starting = Sound.ending = null;
+    Sound.order.clear();
     theVoice = () {
       lines.add(Line());
       return FoundVoice(lines.last);
@@ -581,6 +592,58 @@ void main() {
       await settle(tester);
       expect(says('You left the app, so the line was closed.'), findsOneWidget);
       expect(lines, hasLength(1));
+    });
+
+    // ⚠️ On another page nobody sees that the microphone is on.
+    for (final (what, leave) in <(String, void Function())>[
+      ('another page', () => LunaRouter.router.go('/settings')),
+      ('a page above it', () => LunaRouter.router.push('/settings')),
+      ('the list of conversations', DashboardRoutes.CONVERSATIONS.go),
+    ]) {
+      check('when somebody goes to $what', (tester) async {
+        await start(tester);
+        leave();
+        await settle(tester, const Duration(seconds: 1));
+        isOff();
+        LunaRouter.router.go('/dashboard');
+        await settle(tester, const Duration(seconds: 1));
+        expect(
+          says('You left the conversation, so the line was closed.'),
+          findsOneWidget,
+        );
+        expect(lines, hasLength(1));
+      });
+    }
+
+    check('when somebody leaves the voice’s own page', (tester) async {
+      server.answer = (call) => Answer.json(
+            {'ok': true, 'voice': 'line', 'path': '/self/ai/voice'},
+          );
+      final state =
+          tester.element(find.byType(ChatView)).read<VoiceAssistantState>();
+      LunaRouter.router.push(VoiceRoute.path);
+      await settle(tester, const Duration(seconds: 1));
+      await tester.runAsync(state.startVoice);
+      await settle(tester, const Duration(seconds: 1));
+      await tester.tap(find.byTooltip('Talk').last);
+      await settle(tester);
+      expect(lines.single.opened, isTrue);
+      LunaRouter.router.pop();
+      await settle(tester, const Duration(seconds: 1));
+      isOff();
+    });
+
+    check('not by a question on top of the page', (tester) async {
+      await start(tester);
+      showDialog<void>(
+        context: tester.element(find.byType(ChatView)),
+        builder: (_) => const Text('Really?'),
+      ).ignore();
+      await settle(tester, const Duration(seconds: 1));
+      expect(lines.single.closed, isFalse);
+      LunaRouter.router.pop();
+      await settle(tester, const Duration(seconds: 1));
+      expect(find.byTooltip('Hang Up'), findsOneWidget);
     });
 
     check('when another conversation begins', (tester) async {

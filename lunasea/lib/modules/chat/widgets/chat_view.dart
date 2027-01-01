@@ -34,11 +34,25 @@ class _ChatViewState extends State<ChatView> {
     _input.addListener(_redraw);
   }
 
+  late TalkState _talk;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _talk = context.read<TalkState>();
+    // Off as soon as another page covers this one. A question on top doesn't.
+    if (!TickerMode.valuesOf(context).enabled) _leave();
+  }
+
   @override
   void dispose() {
+    _leave();
     _input.dispose();
     super.dispose();
   }
+
+  /// Not at once: this comes in the middle of drawing.
+  void _leave() => scheduleMicrotask(_talk.leave);
 
   void _redraw() => setState(() {});
 
