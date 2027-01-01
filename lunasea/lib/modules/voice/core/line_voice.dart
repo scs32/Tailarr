@@ -105,8 +105,6 @@ class LineVoice implements Voice {
         _say(VoiceHeard(text('text')));
       case 'says':
         _say(VoiceSays(text('text')));
-      case 'hush':
-        _say(const VoiceInterrupted());
       case 'quiet':
         final seconds = num.tryParse(text('closes_in'));
         _say(

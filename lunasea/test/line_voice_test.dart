@@ -122,7 +122,6 @@ void main() {
       say(line, {'event': 'end', 'answer': 'a1', 'complete': true});
       say(line, {'event': 'asked', 'by': 'tap', 'question': 'q', 'yes': true});
       say(line, {'event': 'says', 'text': 'Sure'});
-      say(line, {'event': 'hush'});
       say(line, {'event': 'quiet', 'closes_in': 10});
       say(line, {'event': 'quiet', 'closes_in': null});
     });
@@ -136,7 +135,6 @@ void main() {
             VoiceAnswer(event: ChatText(:final text)) => 'text $text',
             VoiceAnswer(event: ChatDone(:final text)) => 'done $text',
             VoiceAnswer(event: ChatEnd(:final answer)) => 'end $answer',
-            VoiceInterrupted() => 'hush',
             VoiceQuiet() => 'quiet ${one.closesIn?.inSeconds}',
             _ => '$one',
           },
@@ -149,7 +147,6 @@ void main() {
         'end a1',
         'asked  false',
         'says Sure',
-        'hush',
         'quiet 10',
         'quiet null',
       ],

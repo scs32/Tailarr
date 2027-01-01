@@ -4,7 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:lunasea/modules/chat/core/conversation.dart';
-import 'package:lunasea/modules/chat/core/playback.dart';
+import 'package:lunasea/modules/chat/core/speaking.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/voice/core/find_voice.dart';
 import 'package:lunasea/modules/voice/core/line_voice.dart';
@@ -52,7 +52,7 @@ class TalkState extends LunaModuleState implements ChatLine {
 
   LineVoice? _voice;
   VoiceAudioIO? _audio;
-  Playback? _playback;
+  Speaking? _speaking;
   StreamSubscription<VoiceEvent>? _listening;
   AppLifecycleListener? _lifecycle;
   DateTime? _openSince;
@@ -146,11 +146,7 @@ class TalkState extends LunaModuleState implements ChatLine {
       _voice = voice..before = _chat.before;
       await voice.open();
       if (life != _life) return true;
-      _playback = Playback(
-        rate: voice.speaks,
-        play: audio.feedPlayback,
-        onSpeaking: _onSpeaking,
-      );
+      _speaking = Speaking(rate: voice.speaks, onChange: _onSpeaking);
       _chat.lineOpened(this);
       _listening = voice.events.listen(_on);
       await _inTurn(() async {
@@ -209,8 +205,8 @@ class TalkState extends LunaModuleState implements ChatLine {
     _openSince = null;
     _lifecycle?.dispose();
     _lifecycle = null;
-    _playback?.stop();
-    _playback = null;
+    _speaking?.stop();
+    _speaking = null;
     unawaited(_listening?.cancel());
     _listening = null;
     final audio = _audio;
@@ -234,9 +230,8 @@ class TalkState extends LunaModuleState implements ChatLine {
   void _on(VoiceEvent event) {
     switch (event) {
       case VoiceSound(:final sound):
-        _playback?.add(sound);
-      case VoiceInterrupted():
-        _playback?.hush();
+        _audio?.feedPlayback(sound);
+        _speaking?.played(sound);
       case VoiceHeard(:final text):
         _mayReopen = true;
         _caption(text, mine: true);
@@ -251,7 +246,9 @@ class TalkState extends LunaModuleState implements ChatLine {
         _chat.lineAnswered(this, event);
       case VoiceClosed():
         _onClosed(event);
-      // The server tells these in the conversation.
+      // Only the voice of before has them. This one just stops when somebody
+      // speaks over it, and what was changed comes in the conversation.
+      case VoiceInterrupted():
       case VoiceDone():
       case VoiceTool():
       case VoiceTrouble():

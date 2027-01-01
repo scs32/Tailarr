@@ -12,7 +12,7 @@ import 'package:hive_ce/hive.dart';
 
 import 'package:lunasea/api/chat/chat.dart';
 import 'package:lunasea/core.dart';
-import 'package:lunasea/modules/chat/core/playback.dart';
+import 'package:lunasea/modules/chat/core/speaking.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/modules/chat/core/talk.dart';
@@ -369,17 +369,6 @@ void main() {
       expect(says('This question is over.'), findsOneWidget);
     });
 
-    check('what it still had to say is gone when somebody speaks over it',
-        (tester) async {
-      await start(tester);
-      for (var i = 0; i < 30; i++) {
-        lines.single.say(VoiceSound(tone(100)));
-      }
-      lines.single.say(const VoiceInterrupted());
-      await settle(tester, const Duration(seconds: 4));
-      expect(sounds.single.played.length, lessThan(10));
-    });
-
     check('what can’t be undone has only its button', (tester) async {
       await start(tester);
       lines.single
@@ -417,6 +406,16 @@ void main() {
         lines.single
           ..arrived()
           ..end('a2');
+        await settle(tester);
+        await write(tester, 'Yes');
+        expect(lines.single.sent.last, 'write Yes after a1');
+      });
+
+      check('the other one while the tap is still worked on', (tester) async {
+        await twoOpen(tester);
+        await tester.tap(button('Yes').first);
+        await settle(tester);
+        lines.single.arrived();
         await settle(tester);
         await write(tester, 'Yes');
         expect(lines.single.sent.last, 'write Yes after a1');
@@ -980,31 +979,22 @@ void main() {
   });
 
   group('The speaker', () {
-    testWidgets('gets the sound only a little ahead', (tester) async {
-      final played = <Uint8List>[];
-      final speaking = <bool>[];
-      final playback = Playback(
-        rate: 24000,
-        play: played.add,
-        onSpeaking: speaking.add,
-      );
-      // Three seconds at once.
-      for (var i = 0; i < 30; i++) {
-        playback.add(tone(100));
+    testWidgets('is loud as long as its sound lasts', (tester) async {
+      final said = <bool>[];
+      final speaking = Speaking(rate: 24000, onChange: said.add);
+      speaking.played(tone(100, loud: false));
+      expect(said, isEmpty, reason: 'silence isn’t speaking');
+      // Two seconds that come at once.
+      for (var i = 0; i < 20; i++) {
+        speaking.played(tone(100));
       }
-      expect(played.length, inInclusiveRange(4, 5));
+      await tester.pump(const Duration(milliseconds: 1900));
+      expect(said, [true]);
       await tester.pump(const Duration(seconds: 1));
-      expect(played.length, inInclusiveRange(5, 15));
-      playback.hush();
-      final until = played.length;
-      await tester.pump(const Duration(seconds: 3));
-      expect(played, hasLength(until), reason: 'somebody spoke over it');
-      expect(speaking, [true, false]);
-
-      playback.add(tone(100, loud: false));
-      expect(played, hasLength(until + 1));
-      expect(speaking, [true, false], reason: 'silence isn’t speaking');
-      playback.stop();
+      expect(said, [true, false]);
+      speaking.played(tone(100));
+      expect(said, [true, false, true]);
+      speaking.stop();
     });
   });
 }
