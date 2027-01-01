@@ -305,6 +305,8 @@ void main() {
             }),
           );
       final state = await open(tester);
+      // Twice, faster than the page is drawn.
+      await tester.tap(says('Approve').last);
       await tap(tester, 'Approve');
       expect(says('Sending Your Answer'), findsOneWidget);
 
