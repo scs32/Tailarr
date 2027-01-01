@@ -10,6 +10,7 @@ import 'package:lunasea/system/cache/memory/memory_store.dart';
 import 'package:lunasea/system/network/network.dart';
 import 'package:lunasea/system/notifications/notifications.dart';
 import 'package:lunasea/system/network/tailscale_connecting_overlay.dart';
+import 'package:lunasea/system/network/tailscale_sign_in.dart';
 import 'package:lunasea/widgets/ui/demo_banner.dart';
 import 'package:tailscale_embed/tailscale_embed.dart';
 import 'package:lunasea/system/recovery_mode/main.dart';
@@ -82,8 +83,17 @@ class LunaBIOS extends StatelessWidget {
                   context,
                   TailscaleGuard(
                     child: DemoModeBanner(child: child),
-                    onError: (error, stack) => LunaLogger()
-                        .error('Failed to connect Tailscale', error, stack),
+                    onError: (error, stack) {
+                      LunaLogger()
+                          .error('Failed to connect Tailscale', error, stack);
+                      final needs = tailscaleAsksFor(error);
+                      if (needs != null) {
+                        showLunaErrorSnackBar(
+                          title: 'Tailscale',
+                          message: needs,
+                        );
+                      }
+                    },
                     // Deferred so fast connects don't flash a spinner frame.
                     overlayBuilder: (_) => const TailscaleConnectingOverlay(),
                     // v0.3.6: when a connect wedges past the hard timeout the
