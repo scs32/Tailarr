@@ -6,6 +6,7 @@ import 'package:lunasea/system/state.dart';
 import 'package:lunasea/system/logger.dart';
 import 'package:lunasea/modules/voice/core/find_voice.dart';
 import 'package:lunasea/modules/voice/core/gemini_voice.dart';
+import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
 import 'package:lunasea/modules/voice/core/voice_credentials.dart';
@@ -155,6 +156,20 @@ class VoiceAssistantState extends LunaModuleState {
   /// being made then is thrown away.
   int _life = 0;
 
+  bool _moved = false;
+
+  /// This server has the other voice, which talks in the conversation.
+  bool get moved => _moved;
+
+  String _draft = '';
+
+  /// What was typed when that came out, for the conversation. Only once.
+  String takeDraft() {
+    final draft = _moved ? _draft : '';
+    if (_moved) _draft = '';
+    return draft;
+  }
+
   VoiceConnectionStatus _status = VoiceConnectionStatus.idle;
   VoiceConnectionStatus get status => _status;
 
@@ -275,6 +290,7 @@ class VoiceAssistantState extends LunaModuleState {
     _audio = null;
     _session?.close();
     _session = null;
+    _draft = '';
     messages.clear();
     _status = VoiceConnectionStatus.idle;
     _turnInProgress = false;
@@ -284,6 +300,7 @@ class VoiceAssistantState extends LunaModuleState {
     _unavailableReason = null;
     // It belongs to the profile that was there before.
     _cachedMcpToken = null;
+    _moved = false;
     notifyListeners();
   }
 
@@ -424,6 +441,14 @@ class VoiceAssistantState extends LunaModuleState {
         notifyListeners();
         return;
       }
+      if (voice is LineVoice) {
+        // The server speaks itself now, and that is in the conversation.
+        _moved = true;
+        messages.clear();
+        _status = VoiceConnectionStatus.idle;
+        notifyListeners();
+        return;
+      }
       _cachedMcpToken = found.toolsToken;
       session = voice;
     }
@@ -512,6 +537,11 @@ class VoiceAssistantState extends LunaModuleState {
         notifyListeners();
       case VoiceClosed(:final why):
         _onClosed(why);
+      // Only the line has them, and it doesn't talk here.
+      case VoiceAsked():
+      case VoiceAnswer():
+      case VoiceQuiet():
+        break;
     }
   }
 
@@ -657,6 +687,7 @@ class VoiceAssistantState extends LunaModuleState {
   Future<void> sendText(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+    _draft = trimmed;
     await ensureConnected();
     if (_status != VoiceConnectionStatus.ready) return;
 

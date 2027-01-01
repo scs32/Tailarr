@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
+import 'package:lunasea/modules/chat/core/talk.dart';
 import 'package:lunasea/modules/dashboard/core/state.dart';
 import 'package:lunasea/modules/lidarr/core/state.dart';
 import 'package:lunasea/modules/radarr/core/state.dart';
@@ -27,7 +28,10 @@ class LunaState {
     LunaModule.values.forEach((module) => module.state(ctx)?.reset());
     // No modules, but each profile has its own conversations and its own server
     // to talk to.
+    // ⚠️ The conversation first: a line that closes keeps what was said, and it
+    // may have been deleted just before.
     ctx.read<ChatState>().reset();
+    ctx.read<TalkState>().reset();
     ctx.read<VoiceAssistantState>().reset();
   }
 
@@ -46,6 +50,9 @@ class LunaState {
         ChangeNotifierProvider(create: (_) => TautulliState()),
         ChangeNotifierProvider(create: (_) => VoiceAssistantState()),
         ChangeNotifierProvider(create: (_) => ChatState()),
+        ChangeNotifierProvider(
+          create: (context) => TalkState(context.read<ChatState>()),
+        ),
       ],
       child: child,
     );

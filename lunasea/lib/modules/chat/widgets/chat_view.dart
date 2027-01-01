@@ -5,7 +5,10 @@ import 'package:lunasea/core.dart';
 import 'package:lunasea/extensions/scroll_controller.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
+import 'package:lunasea/modules/chat/core/talk.dart';
+import 'package:lunasea/modules/chat/widgets/talk_strip.dart';
 import 'package:lunasea/modules/chat/widgets/turn.dart';
+import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/routes/voice/route.dart';
 import 'package:lunasea/router/router.dart';
 import 'package:lunasea/system/demo/demo.dart';
@@ -27,20 +30,37 @@ class _ChatViewState extends State<ChatView> {
   @override
   void initState() {
     super.initState();
+    _input.text = context.read<VoiceAssistantState>().takeDraft();
     _input.addListener(_redraw);
+  }
+
+  late TalkState _talk;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _talk = context.read<TalkState>();
+    // Off as soon as another page covers this one. A question on top doesn't.
+    if (!TickerMode.valuesOf(context).enabled) _leave();
   }
 
   @override
   void dispose() {
+    _leave();
     _input.dispose();
     super.dispose();
   }
+
+  /// Not at once: this comes in the middle of drawing.
+  void _leave() => scheduleMicrotask(_talk.leave);
 
   void _redraw() => setState(() {});
 
   void _send(String text) {
     final state = context.read<ChatState>();
-    if (text.trim().isEmpty || state.busy || ChatState.isTooLong(text)) return;
+    if (text.trim().isEmpty || !state.canSay || ChatState.isTooLong(text)) {
+      return;
+    }
     _input.clear();
     state.say(text);
     widget.scrollController.animateToStart();
@@ -66,6 +86,7 @@ class _ChatViewState extends State<ChatView> {
                       ChatTurnView(turns[turns.length - 1 - i]),
                 ),
         ),
+        const TalkStrip(),
         _inputRow(state),
       ],
     );
@@ -114,9 +135,31 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
-  /// Stop while an answer comes, send when there is something to send, and
-  /// otherwise the microphone.
+  /// Send when there is something to send, hang up while somebody talks, stop
+  /// while an answer comes, and otherwise the microphone.
   Widget _button(ChatState state, bool tooLong) {
+    final talk = context.watch<TalkState>();
+    if (_input.text.trim().isNotEmpty && state.canSay) {
+      return Tooltip(
+        message: 'Send',
+        child: LunaIconButton(
+          icon: Icons.send_rounded,
+          color: tooLong ? LunaColours.grey : LunaColours.accent,
+          onPressed: tooLong ? null : () => _send(_input.text),
+        ),
+      );
+    }
+    if (talk.phase != TalkPhase.off) {
+      return Tooltip(
+        message: 'Hang Up',
+        child: LunaIconButton(
+          icon: Icons.stop_circle_rounded,
+          iconSize: 32.0,
+          color: LunaColours.accent,
+          onPressed: talk.hangUp,
+        ),
+      );
+    }
     if (state.busy) {
       return Tooltip(
         message: 'Stop',
@@ -128,28 +171,18 @@ class _ChatViewState extends State<ChatView> {
         ),
       );
     }
-    if (_input.text.trim().isNotEmpty) {
-      return Tooltip(
-        message: 'Send',
-        child: LunaIconButton(
-          icon: Icons.send_rounded,
-          color: tooLong ? LunaColours.grey : LunaColours.accent,
-          onPressed: tooLong ? null : () => _send(_input.text),
-        ),
-      );
-    }
     return Tooltip(
       message: 'Talk',
       child: LunaIconButton(
         icon: Icons.mic_none_rounded,
         color: LunaColours.grey,
-        onPressed: () {
+        onPressed: () async {
           if (DemoMode.active) {
             showLunaInfoSnackBar(
               title: 'Not in the Demo',
               message: 'You can talk to Tailarr when it is your own server.',
             );
-          } else {
+          } else if (!await talk.start()) {
             LunaRouter.router.push(VoiceRoute.path);
           }
         },
