@@ -17,16 +17,8 @@ class PodDetailsRoute extends StatefulWidget {
   State<PodDetailsRoute> createState() => _State();
 }
 
-class _State extends State<PodDetailsRoute>
-    with LunaScrollControllerMixin, LunaLoadCallbackMixin {
+class _State extends State<PodDetailsRoute> with LunaScrollControllerMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  final _refreshKey = GlobalKey<RefreshIndicatorState>();
-
-  @override
-  Future<void> loadCallback() async {
-    context.read<TailarrServerState>().resetPods();
-    await context.read<TailarrServerState>().pods;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,36 +38,18 @@ class _State extends State<PodDetailsRoute>
   }
 
   Widget _body() {
-    return LunaRefreshIndicator(
-      context: context,
-      key: _refreshKey,
-      onRefresh: loadCallback,
-      child: Selector<TailarrServerState, Future<List<TailarrServerPod>>?>(
-        selector: (_, state) => state.pods,
-        builder: (context, pods, _) => FutureBuilder(
-          future: pods,
-          builder: (context, AsyncSnapshot<List<TailarrServerPod>> snapshot) {
-            if (snapshot.hasError) {
-              return LunaMessage.error(onTap: _refreshKey.currentState!.show);
-            }
-            if (snapshot.hasData) {
-              final pod = snapshot.data!
-                  .where((p) => p.name == widget.pod)
-                  .cast<TailarrServerPod?>()
-                  .firstWhere((_) => true, orElse: () => null);
-              if (pod == null) {
-                return LunaMessage(
-                  text: 'Pod Not Found',
-                  buttonText: 'Refresh',
-                  onTap: _refreshKey.currentState!.show,
-                );
-              }
-              return _list(pod);
-            }
-            return const LunaLoader();
-          },
-        ),
-      ),
+    return TailarrServerView<List<TailarrServerPod>>(
+      load: (api) => api.getPods(),
+      builder: (context, pods, refresh) {
+        for (final pod in pods) {
+          if (pod.name == widget.pod) return _list(pod);
+        }
+        return LunaMessage(
+          text: 'Pod Not Found',
+          buttonText: 'Refresh',
+          onTap: refresh,
+        );
+      },
     );
   }
 
@@ -84,10 +58,9 @@ class _State extends State<PodDetailsRoute>
       controller: scrollController,
       children: [
         _statusBlock(pod),
-        _urlBlock(pod),
-        _publicAccessBlock(pod),
+        _networkBlocks(),
         LunaDivider(),
-        if (!pod.controller) ..._actionBlocks(pod),
+        if (!pod.controller && !pod.system) ..._actionBlocks(pod),
         _logsBlock(),
         if (!pod.controller) _backupsBlock(),
       ],
@@ -132,88 +105,63 @@ class _State extends State<PodDetailsRoute>
     );
   }
 
-  /// The tailnet URL comes from `/api/network`, which is slower than the
-  /// pods list (the server shells into each sidecar) — render it lazily.
-  Widget _urlBlock(TailarrServerPod pod) {
-    return Selector<TailarrServerState,
-        Future<List<TailarrServerNetworkEntry>>?>(
-      selector: (_, state) => state.network,
-      builder: (context, network, _) => FutureBuilder(
-        future: network,
-        builder: (
-          context,
-          AsyncSnapshot<List<TailarrServerNetworkEntry>> snapshot,
-        ) {
-          String url = '';
-          if (snapshot.hasData) {
-            final entry = snapshot.data!
-                .where((e) => e.name == widget.pod)
-                .cast<TailarrServerNetworkEntry?>()
-                .firstWhere((_) => true, orElse: () => null);
-            url = entry?.serviceUrl ?? '';
-          }
-          if (snapshot.hasError || (snapshot.hasData && url.isEmpty)) {
-            return const SizedBox(height: 0, width: double.infinity);
-          }
-          return LunaBlock(
-            title: 'Open Service',
-            body: [
-              TextSpan(text: url.isEmpty ? 'Resolving tailnet address…' : url),
-            ],
-            trailing: const LunaIconButton(icon: Icons.open_in_new_rounded),
-            onTap: url.isEmpty ? null : url.openLink,
-          );
-        },
+  /// The tailnet address comes from `/api/network`, which is slower than the
+  /// list of pods: the server looks into each sidecar.
+  Widget _networkBlocks() {
+    return TailarrServerView<List<TailarrServerNetworkEntry>>.part(
+      load: (api) => api.getNetwork(),
+      waiting: const LunaBlock(
+        title: 'Open Service',
+        body: [TextSpan(text: 'Resolving tailnet address…')],
+        trailing: LunaIconButton(icon: Icons.open_in_new_rounded),
       ),
+      builder: (context, network, _) {
+        for (final entry in network) {
+          if (entry.name != widget.pod) continue;
+          return Column(
+            children: [
+              if (entry.serviceUrl.isNotEmpty) _urlBlock(entry.serviceUrl),
+              if (entry.canTogglePublic) _publicAccessBlock(entry),
+            ],
+          );
+        }
+        return const SizedBox.shrink();
+      },
+    );
+  }
+
+  Widget _urlBlock(String url) {
+    return LunaBlock(
+      title: 'Open Service',
+      body: [TextSpan(text: url)],
+      trailing: const LunaIconButton(icon: Icons.open_in_new_rounded),
+      onTap: url.openLink,
     );
   }
 
   /// Tailscale Funnel toggle — expose the pod's HTTPS serve to the public
   /// internet, or make it tailnet-only again. Live flip, no restart.
-  Widget _publicAccessBlock(TailarrServerPod pod) {
-    return Selector<TailarrServerState,
-        Future<List<TailarrServerNetworkEntry>>?>(
-      selector: (_, state) => state.network,
-      builder: (context, network, _) => FutureBuilder(
-        future: network,
-        builder: (
-          context,
-          AsyncSnapshot<List<TailarrServerNetworkEntry>> snapshot,
-        ) {
-          if (!snapshot.hasData) {
-            return const SizedBox(height: 0, width: double.infinity);
-          }
-          final entry = snapshot.data!
-              .where((e) => e.name == widget.pod)
-              .cast<TailarrServerNetworkEntry?>()
-              .firstWhere((_) => true, orElse: () => null);
-          if (entry == null || !entry.canTogglePublic) {
-            return const SizedBox(height: 0, width: double.infinity);
-          }
-          final busy = entry.busy == 'funnel' || _funnelPending;
-          return LunaBlock(
-            title: 'Public Access',
-            body: [
-              TextSpan(
-                text: entry.funnel
-                    ? 'PUBLIC — reachable from the internet'
-                    : 'Private — tailnet only',
-                style: TextStyle(
-                  color:
-                      entry.funnel ? LunaColours.orange : LunaColours.accent,
-                  fontWeight: LunaUI.FONT_WEIGHT_BOLD,
-                ),
-              ),
-              const TextSpan(
-                text: 'Tailscale Funnel — flips live, no restart',
-              ),
-            ],
-            trailing: LunaSwitch(
-              value: entry.funnel,
-              onChanged: busy ? null : (v) => _setFunnel(entry, v),
-            ),
-          );
-        },
+  Widget _publicAccessBlock(TailarrServerNetworkEntry entry) {
+    final busy = entry.busy == 'funnel' || _funnelPending;
+    return LunaBlock(
+      title: 'Public Access',
+      body: [
+        TextSpan(
+          text: entry.funnel
+              ? 'PUBLIC — reachable from the internet'
+              : 'Private — tailnet only',
+          style: TextStyle(
+            color: entry.funnel ? LunaColours.orange : LunaColours.accent,
+            fontWeight: LunaUI.FONT_WEIGHT_BOLD,
+          ),
+        ),
+        const TextSpan(
+          text: 'Tailscale Funnel — flips live, no restart',
+        ),
+      ],
+      trailing: LunaSwitch(
+        value: entry.funnel,
+        onChanged: busy ? null : (v) => _setFunnel(entry, v),
       ),
     );
   }
@@ -222,6 +170,8 @@ class _State extends State<PodDetailsRoute>
 
   Future<void> _setFunnel(TailarrServerNetworkEntry entry, bool enable) async {
     final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
     if (enable) {
       // Mirrors the web UI: confirm on expose, not on making private.
       final confirmed = await TailarrServerDialogs().confirmAction(
@@ -232,11 +182,12 @@ class _State extends State<PodDetailsRoute>
         buttonText: 'Make Public',
         buttonColor: LunaColours.orange,
       );
-      if (!confirmed) return;
+      if (!confirmed || !mounted) return;
     }
+    if (!mounted) return;
     setState(() => _funnelPending = true);
     try {
-      final result = await state.api!.setFunnel(entry.name, enable);
+      final result = await api.setFunnel(entry.name, enable);
       if (result.ok) {
         showLunaSuccessSnackBar(
           title: enable ? 'Now Public' : 'Now Private',
@@ -255,10 +206,13 @@ class _State extends State<PodDetailsRoute>
       }
     } catch (error, stack) {
       LunaLogger().error('Funnel toggle failed', error, stack);
-      showLunaErrorSnackBar(title: 'Funnel Change Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Funnel Change Failed',
+        message: serverSentence(error),
+      );
     } finally {
       if (mounted) setState(() => _funnelPending = false);
-      state.resetPods();
+      state.reset();
     }
   }
 
@@ -313,7 +267,8 @@ class _State extends State<PodDetailsRoute>
     return LunaBlock(
       title: 'Backups',
       body: const [TextSpan(text: 'Create, restore, and manage snapshots')],
-      trailing: const LunaIconButton(icon: Icons.settings_backup_restore_rounded),
+      trailing:
+          const LunaIconButton(icon: Icons.settings_backup_restore_rounded),
       onTap: () => TailarrServerRoutes.POD_BACKUPS.go(
         params: {'pod': widget.pod},
       ),
@@ -326,6 +281,8 @@ class _State extends State<PodDetailsRoute>
     bool confirm = false,
   }) async {
     final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
     if (confirm) {
       final confirmed = await TailarrServerDialogs().confirmAction(
         context,
@@ -333,13 +290,13 @@ class _State extends State<PodDetailsRoute>
         message: 'Are you sure you want to $action ${pod.name}?',
         buttonText: action.toTitleCase(),
       );
-      if (!confirmed) return;
+      if (!confirmed || !mounted) return;
     }
     showLunaInfoSnackBar(
       title: '${action.asProgressLabel()} ${pod.name}',
       message: 'This can take a while…',
     );
-    await state.api!.podAction(pod.name, action).then((result) {
+    await api.podAction(pod.name, action).then((result) {
       if (result.ok) {
         showLunaSuccessSnackBar(
           title: '${action.toTitleCase()} Complete',
@@ -351,10 +308,13 @@ class _State extends State<PodDetailsRoute>
           message: result.error ?? result.status,
         );
       }
-      state.resetPods();
+      state.reset();
     }).catchError((error, stack) {
       LunaLogger().error('Pod action failed', error, stack);
-      showLunaErrorSnackBar(title: 'Action Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Action Failed',
+        message: serverSentence(error),
+      );
     });
   }
 }

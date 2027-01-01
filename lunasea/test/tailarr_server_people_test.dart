@@ -12,7 +12,7 @@ const _v20WithPerson =
     '"can": ["server"]}], "people": [{"id": "907e201a", '
     '"name": "Claude Renamed", "badges": ["heresphere"], '
     '"created": 1784763276, "devices": []}], '
-    '"services": ["heresphere", "server"], "ntfy": false}';
+    '"services": ["heresphere", "server"]}';
 
 // Pre-0.19.0 servers: flat machine list, no `people` key at all.
 const _legacy =
@@ -23,11 +23,10 @@ const _legacy =
 
 void main() {
   group('TailarrServerUsers v0.20 people model', () {
-    test('parses people, unassigned machines, services, ntfy', () {
+    test('parses people, unassigned machines, services', () {
       final users = TailarrServerUsers.fromJson(json.decode(_v20WithPerson));
       expect(users.hasPeople, isTrue);
       expect(users.configured, isTrue);
-      expect(users.ntfy, isFalse);
       expect(users.services, ['heresphere', 'server']);
 
       expect(users.people, hasLength(1));
@@ -51,7 +50,6 @@ void main() {
       expect(users.hasPeople, isFalse);
       expect(users.people, isEmpty);
       expect(users.users, hasLength(1));
-      expect(users.ntfy, isFalse);
     });
   });
 

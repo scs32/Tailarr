@@ -17,21 +17,6 @@ class PodLogsRoute extends StatefulWidget {
 
 class _State extends State<PodLogsRoute> with LunaScrollControllerMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  final _refreshKey = GlobalKey<RefreshIndicatorState>();
-  Future<TailarrServerActionResult>? _logs;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetch();
-  }
-
-  void _fetch() {
-    final api = context.read<TailarrServerState>().api;
-    setState(() {
-      _logs = api?.getLogs(widget.pod);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,27 +36,13 @@ class _State extends State<PodLogsRoute> with LunaScrollControllerMixin {
   }
 
   Widget _body() {
-    return LunaRefreshIndicator(
-      context: context,
-      key: _refreshKey,
-      onRefresh: () async => _fetch(),
-      child: FutureBuilder(
-        future: _logs,
-        builder: (
-          context,
-          AsyncSnapshot<TailarrServerActionResult> snapshot,
-        ) {
-          if (snapshot.hasError) {
-            return LunaMessage.error(onTap: _refreshKey.currentState!.show);
-          }
-          if (snapshot.hasData) return _list(snapshot.data!);
-          return const LunaLoader();
-        },
-      ),
+    return TailarrServerView<TailarrServerActionResult>(
+      load: (api) => api.getLogs(widget.pod),
+      builder: (context, logs, refresh) => _list(logs, refresh),
     );
   }
 
-  Widget _list(TailarrServerActionResult result) {
+  Widget _list(TailarrServerActionResult result, void Function() refresh) {
     final lines = result.output
         .split('\n')
         .where((line) => line.trim().isNotEmpty)
@@ -80,7 +51,7 @@ class _State extends State<PodLogsRoute> with LunaScrollControllerMixin {
       return LunaMessage(
         text: 'No Logs Found',
         buttonText: 'Refresh',
-        onTap: _refreshKey.currentState!.show,
+        onTap: refresh,
       );
     }
     return LunaListViewBuilder(

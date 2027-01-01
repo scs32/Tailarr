@@ -49,6 +49,21 @@ bool isTailscaleConnectFailure(DioException e) {
   }
 }
 
+/// True when no part of the request can have reached the server, so sending it
+/// again can't do the same thing twice. "Connection reset" and "Broken pipe"
+/// are connection failures too, but they can come after the server has read it.
+bool neverReachedTheServer(DioException e) {
+  if (e.type == DioExceptionType.connectionTimeout) return true;
+  final text = '${e.message ?? ''} ${e.error ?? ''}';
+  return const [
+    'Failed host lookup',
+    'Connection refused',
+    'Network is unreachable',
+    'No route to host',
+    'Proxy failed to establish tunnel',
+  ].any(text.contains);
+}
+
 class TailscaleConnectRetryInterceptor extends Interceptor {
   TailscaleConnectRetryInterceptor(
     this._dio, {
@@ -76,7 +91,9 @@ class TailscaleConnectRetryInterceptor extends Interceptor {
     ErrorInterceptorHandler handler,
   ) async {
     final attempts = (err.requestOptions.extra[_extraKey] as int?) ?? 0;
+    final read = err.requestOptions.method.toUpperCase() == 'GET';
     if (!isTailscaleConnectFailure(err) ||
+        !(read || neverReachedTheServer(err)) ||
         attempts >= maxRetries ||
         !_tailscaleEnabled()) {
       return handler.next(err);
