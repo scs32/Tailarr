@@ -79,7 +79,7 @@ class _State extends State<SystemRoute> with LunaScrollControllerMixin {
           final profile = LunaProfile.current;
           profile.serverAdminToken = '';
           if (profile.isInBox) profile.save();
-          if (mounted) context.read<TailarrServerState>().resetProfile();
+          if (mounted) context.read<TailarrServerState>().reset();
           setState(() {});
           showLunaSuccessSnackBar(
             title: 'Signed Out',

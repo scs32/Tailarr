@@ -16,24 +16,9 @@ class UserDetailsRoute extends StatefulWidget {
 
 class _State extends State<UserDetailsRoute> with LunaScrollControllerMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  final _refreshKey = GlobalKey<RefreshIndicatorState>();
-  Future<TailarrServerUsers>? _users;
 
   /// Services with a grant/revoke call in flight (switches disabled).
   final Set<String> _pending = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _fetch();
-  }
-
-  void _fetch() {
-    final api = context.read<TailarrServerState>().api;
-    setState(() {
-      _users = api?.getUsers();
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,33 +38,18 @@ class _State extends State<UserDetailsRoute> with LunaScrollControllerMixin {
   }
 
   Widget _body() {
-    return LunaRefreshIndicator(
-      context: context,
-      key: _refreshKey,
-      onRefresh: () async => _fetch(),
-      child: FutureBuilder(
-        future: _users,
-        builder: (context, AsyncSnapshot<TailarrServerUsers> snapshot) {
-          if (snapshot.hasError) {
-            return LunaMessage.error(onTap: _refreshKey.currentState!.show);
-          }
-          if (snapshot.hasData) {
-            final user = snapshot.data!.users
-                .where((u) => u.id == widget.id)
-                .cast<TailarrServerUserDevice?>()
-                .firstWhere((_) => true, orElse: () => null);
-            if (user == null) {
-              return LunaMessage(
-                text: 'Device Not Found',
-                buttonText: 'Refresh',
-                onTap: _refreshKey.currentState!.show,
-              );
-            }
-            return _content(user, snapshot.data!.services);
-          }
-          return const LunaLoader();
-        },
-      ),
+    return TailarrServerView<TailarrServerUsers>(
+      load: (api) => api.getUsers(),
+      builder: (context, users, refresh) {
+        for (final user in users.users) {
+          if (user.id == widget.id) return _content(user, users.services);
+        }
+        return LunaMessage(
+          text: 'Device Not Found',
+          buttonText: 'Refresh',
+          onTap: refresh,
+        );
+      },
     );
   }
 
@@ -105,9 +75,7 @@ class _State extends State<UserDetailsRoute> with LunaScrollControllerMixin {
       title: user.displayName,
       body: [
         TextSpan(
-          text: user.nickname.isEmpty
-              ? 'Tap to set a nickname'
-              : user.hostname,
+          text: user.nickname.isEmpty ? 'Tap to set a nickname' : user.hostname,
         ),
       ],
       trailing: const LunaIconButton(icon: Icons.edit_rounded),
@@ -117,14 +85,19 @@ class _State extends State<UserDetailsRoute> with LunaScrollControllerMixin {
           'Nickname',
           prefill: user.nickname,
         );
-        if (!values.item1) return;
-        final api = context.read<TailarrServerState>().api;
-        await api!
+        if (!values.item1 || !mounted) return;
+        final state = context.read<TailarrServerState>();
+        final api = state.api;
+        if (api == null) return;
+        await api
             .setUserNickname(user.id, values.item2.trim())
-            .then((_) => _fetch())
+            .then((_) => state.reset())
             .catchError((error, stack) {
           LunaLogger().error('Nickname update failed', error, stack);
-          showLunaErrorSnackBar(title: 'Update Failed', error: error);
+          showLunaErrorSnackBar(
+            title: 'Update Failed',
+            message: serverSentence(error),
+          );
         });
       },
     );
@@ -139,9 +112,8 @@ class _State extends State<UserDetailsRoute> with LunaScrollControllerMixin {
         TextSpan(text: user.id),
       ],
       trailing: LunaIconButton(
-        icon: user.isOnline
-            ? Icons.smartphone_rounded
-            : Icons.mobile_off_rounded,
+        icon:
+            user.isOnline ? Icons.smartphone_rounded : Icons.mobile_off_rounded,
         color: user.isOnline ? LunaColours.accent : LunaColours.grey,
       ),
     );
@@ -173,10 +145,12 @@ class _State extends State<UserDetailsRoute> with LunaScrollControllerMixin {
     String service,
     bool allow,
   ) async {
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
     setState(() => _pending.add(service));
     try {
-      final result = await api!.setUserAccess(user.id, service, allow);
+      final result = await api.setUserAccess(user.id, service, allow);
       if (result.ok) {
         showLunaSuccessSnackBar(
           title: allow ? 'Access Granted' : 'Access Revoked',
@@ -190,10 +164,13 @@ class _State extends State<UserDetailsRoute> with LunaScrollControllerMixin {
       }
     } catch (error, stack) {
       LunaLogger().error('Access change failed', error, stack);
-      showLunaErrorSnackBar(title: 'Access Change Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Access Change Failed',
+        message: serverSentence(error),
+      );
     } finally {
       _pending.remove(service);
-      _fetch();
+      state.reset();
     }
   }
 }

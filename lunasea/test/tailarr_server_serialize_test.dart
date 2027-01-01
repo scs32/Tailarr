@@ -82,7 +82,7 @@ class _DelayAdapter implements HttpClientAdapter {
     await Future<void>.delayed(delay);
     inFlight--;
     return ResponseBody.fromString(
-      '{"ok":true}',
+      '{"ok":true,"output":""}',
       200,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],

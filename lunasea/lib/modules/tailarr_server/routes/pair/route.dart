@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lunasea/core.dart';
 import 'package:lunasea/api/pairing/quick_connect.dart';
-import 'package:lunasea/modules/tailarr_server/core/state.dart';
+import 'package:lunasea/modules/tailarr_server.dart';
 
 /// Approve a sign-in (Quick Connect approver leg). A server-badge admin types
 /// the 8-char code shown in a browser and approves it over the identity-proven
@@ -46,9 +46,7 @@ class _State extends State<TailarrServerPairRoute>
         title: 'Approve Sign-In',
         scrollControllers: [scrollController],
       ) as PreferredSizeWidget?,
-      body: QuickConnect.canApprove(LunaProfile.current)
-          ? _body()
-          : _noBadge(),
+      body: QuickConnect.canApprove(LunaProfile.current) ? _body() : _noBadge(),
     );
   }
 
@@ -111,8 +109,7 @@ class _State extends State<TailarrServerPairRoute>
           LunaBlock(
             title: 'Not Approved',
             body: [TextSpan(text: _error!)],
-            trailing:
-                const Icon(Icons.error_rounded, color: LunaColours.red),
+            trailing: const Icon(Icons.error_rounded, color: LunaColours.red),
           ),
         Padding(
           padding: const EdgeInsets.all(12),
@@ -172,27 +169,8 @@ class _State extends State<TailarrServerPairRoute>
       _connecting = true;
       _connectMsg = null;
     });
-    final state = context.read<TailarrServerState>();
-    final result = await QuickConnect.selfConfigure(
-      LunaProfile.current,
-      deviceLabel: 'Tailarr app',
-      // B26: don't mint a duplicate admin token when the stored bearer still
-      // works — a manual "Connect" over a valid token should be inert, not
-      // additive (duplicate tokens were piling up in the server's .tokens.json).
-      verifyExistingToken: () async {
-        final api = state.api;
-        if (api == null) return false;
-        try {
-          await api.getPods();
-          return true;
-        } catch (_) {
-          return false;
-        }
-      },
-    );
+    final result = await connectThisDevice(context.read<TailarrServerState>());
     if (!mounted) return;
-    // Rebuild the Server API with the new bearer.
-    state.resetProfile();
     setState(() {
       _connecting = false;
       _connectOk = result.ok;

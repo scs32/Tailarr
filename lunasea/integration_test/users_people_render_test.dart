@@ -22,7 +22,6 @@ const _livePayload = '''
 {
   "configured": true,
   "error": null,
-  "ntfy": true,
   "gateway": true,
   "schema_hint": {"future": ["unknown", "keys"]},
   "people": [

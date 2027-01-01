@@ -22,8 +22,6 @@ class PersonDetailsRoute extends StatefulWidget {
 
 class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  final _refreshKey = GlobalKey<RefreshIndicatorState>();
-  Future<TailarrServerUsers>? _users;
 
   /// Services with a grant/revoke call in flight (switches disabled).
   final Set<String> _pending = {};
@@ -36,7 +34,6 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
   @override
   void initState() {
     super.initState();
-    _fetch();
     _loadSelfNode();
   }
 
@@ -62,13 +59,6 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
       return true;
     }
     return false;
-  }
-
-  void _fetch() {
-    final api = context.read<TailarrServerState>().api;
-    setState(() {
-      _users = api?.getUsers();
-    });
   }
 
   @override
@@ -106,33 +96,18 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
   }
 
   Widget _body() {
-    return LunaRefreshIndicator(
-      context: context,
-      key: _refreshKey,
-      onRefresh: () async => _fetch(),
-      child: FutureBuilder(
-        future: _users,
-        builder: (context, AsyncSnapshot<TailarrServerUsers> snapshot) {
-          if (snapshot.hasError) {
-            return LunaMessage.error(onTap: _refreshKey.currentState!.show);
-          }
-          if (snapshot.hasData) {
-            final person = snapshot.data!.people
-                .where((p) => p.id == widget.id)
-                .cast<TailarrServerPerson?>()
-                .firstWhere((_) => true, orElse: () => null);
-            if (person == null) {
-              return LunaMessage(
-                text: 'User Not Found',
-                buttonText: 'Refresh',
-                onTap: _refreshKey.currentState!.show,
-              );
-            }
-            return _content(person, snapshot.data!);
-          }
-          return const LunaLoader();
-        },
-      ),
+    return TailarrServerView<TailarrServerUsers>(
+      load: (api) => api.getUsers(),
+      builder: (context, users, refresh) {
+        for (final person in users.people) {
+          if (person.id == widget.id) return _content(person, users);
+        }
+        return LunaMessage(
+          text: 'User Not Found',
+          buttonText: 'Refresh',
+          onTap: refresh,
+        );
+      },
     );
   }
 
@@ -141,7 +116,7 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
       controller: scrollController,
       children: [
         _nameBlock(person),
-        if (users.ntfy) _notificationsBlock(person),
+        _notificationsBlock(person),
         const LunaHeader(text: 'Access'),
         if (users.services.isEmpty)
           const LunaBlock(
@@ -179,19 +154,24 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
           'Name',
           prefill: person.name,
         );
-        if (!values.item1 || values.item2.trim().isEmpty) return;
-        final api = context.read<TailarrServerState>().api;
-        await api!.renamePerson(person.id, values.item2.trim()).then((result) {
+        if (!values.item1 || values.item2.trim().isEmpty || !mounted) return;
+        final state = context.read<TailarrServerState>();
+        final api = state.api;
+        if (api == null) return;
+        await api.renamePerson(person.id, values.item2.trim()).then((result) {
           if (!result.ok) {
             showLunaErrorSnackBar(
               title: 'Rename Failed',
               message: result.error ?? 'Unknown error',
             );
           }
-          _fetch();
+          state.reset();
         }).catchError((error, stack) {
           LunaLogger().error('Person rename failed', error, stack);
-          showLunaErrorSnackBar(title: 'Rename Failed', error: error);
+          showLunaErrorSnackBar(
+            title: 'Rename Failed',
+            message: serverSentence(error),
+          );
         });
       },
     );
@@ -238,12 +218,14 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
         buttonText: 'Grant',
         buttonColor: LunaColours.orange,
       );
-      if (!confirmed) return;
+      if (!confirmed || !mounted) return;
     }
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
     setState(() => _pending.add(service));
     try {
-      final result = await api!.setPersonAccess(person.id, service, allow);
+      final result = await api.setPersonAccess(person.id, service, allow);
       if (result.ok) {
         showLunaSuccessSnackBar(
           title: allow ? 'Access Granted' : 'Access Revoked',
@@ -257,10 +239,13 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
       }
     } catch (error, stack) {
       LunaLogger().error('Access change failed', error, stack);
-      showLunaErrorSnackBar(title: 'Access Change Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Access Change Failed',
+        message: serverSentence(error),
+      );
     } finally {
       _pending.remove(service);
-      _fetch();
+      state.reset();
     }
   }
 
@@ -331,22 +316,24 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
 
   Future<void> _revokeDevice(TailarrServerUserDevice device) async {
     if (_isCurrentDevice(device)) return; // belt-and-suspenders
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
     if (api == null) return;
     final confirmed = await TailarrServerDialogs().confirmAction(
       context,
       title: 'Revoke Device',
-      message: 'Remove "${device.displayName}" from this user? It loses tailnet '
+      message:
+          'Remove "${device.displayName}" from this user? It loses tailnet '
           'access and must re-enroll with a new key to return.',
       buttonText: 'Revoke',
     );
-    if (!confirmed) return;
+    if (!confirmed || !mounted) return;
     setState(() => _pending.add(device.id));
     try {
       final result = await api.revokeDevice(device.id);
       if (result.ok) {
         showLunaSuccessSnackBar(title: 'Device Revoked', message: '');
-        _fetch();
+        state.reset();
       } else {
         showLunaErrorSnackBar(
           title: 'Revoke Failed',
@@ -355,7 +342,10 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
       }
     } catch (error, stack) {
       LunaLogger().error('Device revoke failed', error, stack);
-      showLunaErrorSnackBar(title: 'Revoke Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Revoke Failed',
+        message: serverSentence(error),
+      );
     } finally {
       if (mounted) setState(() => _pending.remove(device.id));
     }
@@ -371,9 +361,11 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
       ],
       trailing: const LunaIconButton(icon: Icons.notifications_rounded),
       onTap: () async {
-        final api = context.read<TailarrServerState>().api;
+        final state = context.read<TailarrServerState>();
+        final api = state.api;
+        if (api == null) return;
         try {
-          final creds = await api!.getPersonNotifications(person.id);
+          final creds = await api.getPersonNotifications(person.id);
           if (!creds.ok) {
             showLunaErrorSnackBar(
               title: 'Notifications Setup Failed',
@@ -386,7 +378,7 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
           LunaLogger().error('Notification credentials failed', error, stack);
           showLunaErrorSnackBar(
             title: 'Notifications Setup Failed',
-            error: error,
+            message: serverSentence(error),
           );
         }
       },
@@ -470,7 +462,9 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
   }
 
   Future<void> _reissueKey() async {
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
     final confirmed = await TailarrServerDialogs().confirmAction(
       context,
       title: 'Issue Enrollment Key',
@@ -479,7 +473,7 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
       buttonText: 'Issue Key',
       buttonColor: LunaColours.accent,
     );
-    if (!confirmed) return;
+    if (!confirmed || !mounted) return;
     // Best-effort: the server's display name, so the joined device names its
     // profile after the server. Empty when the server doesn't provide one.
     // The same call carries the credential mode — minting a tagged key needs
@@ -488,7 +482,7 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
     // unreachable /api/info stays best-effort: let the mint itself answer.
     String serverName = '';
     try {
-      final info = await api!.getInfo();
+      final info = await api.getInfo();
       serverName = info.name;
       if (info.tsapiMode != 'oauth') {
         await TailarrServerDialogs().confirmAction(
@@ -503,7 +497,7 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
         return;
       }
     } catch (_) {}
-    await api!.reissuePersonKey(widget.id).then((result) {
+    await api.reissuePersonKey(widget.id).then((result) {
       if (result.ok && result.key.isNotEmpty) {
         final profile = LunaProfile.current;
         TailarrServerKeySheet.show(
@@ -532,12 +526,17 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
       }
     }).catchError((error, stack) {
       LunaLogger().error('Key reissue failed', error, stack);
-      showLunaErrorSnackBar(title: 'Key Generation Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Key Generation Failed',
+        message: serverSentence(error),
+      );
     });
   }
 
   Future<void> _delete() async {
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
     final confirmed = await TailarrServerDialogs().confirmAction(
       context,
       title: 'Delete User',
@@ -545,11 +544,16 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
           'Delete this user? Their devices stay enrolled but lose all access.',
       buttonText: 'Delete',
     );
-    if (!confirmed) return;
-    await api!.deletePerson(widget.id).then((result) {
+    if (!confirmed || !mounted) return;
+    await api.deletePerson(widget.id).then((result) {
       if (result.ok) {
-        showLunaSuccessSnackBar(title: 'User Deleted', message: '');
-        Navigator.of(context).pop();
+        showLunaSuccessSnackBar(
+          title: 'User Deleted',
+          // It can be done with something left over, and the server says what.
+          message: result.error ?? '',
+        );
+        if (mounted) Navigator.of(context).pop();
+        state.reset();
       } else {
         showLunaErrorSnackBar(
           title: 'Delete Failed',
@@ -558,7 +562,10 @@ class _State extends State<PersonDetailsRoute> with LunaScrollControllerMixin {
       }
     }).catchError((error, stack) {
       LunaLogger().error('Person delete failed', error, stack);
-      showLunaErrorSnackBar(title: 'Delete Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Delete Failed',
+        message: serverSentence(error),
+      );
     });
   }
 }

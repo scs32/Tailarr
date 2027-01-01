@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:lunasea/core.dart';
 import 'package:lunasea/extensions/string/string.dart';
@@ -17,38 +15,11 @@ class UsersRoute extends StatefulWidget {
 
 class _State extends State<UsersRoute> with LunaScrollControllerMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  final _refreshKey = GlobalKey<RefreshIndicatorState>();
-  Future<TailarrServerUsers>? _users;
-  Timer? _pollTimer;
 
   /// Last successful snapshot — proves the server speaks the people model
   /// (v0.19.0+). Add User is refused on anything older: there is no
   /// person-less enrollment key any more.
   TailarrServerUsers? _latest;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetch();
-    // Mirror the web UI: newly-enrolled devices appear on their own.
-    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) => _fetch());
-  }
-
-  @override
-  void dispose() {
-    _pollTimer?.cancel();
-    super.dispose();
-  }
-
-  void _fetch() {
-    final api = context.read<TailarrServerState>().api;
-    setState(() {
-      _users = api?.getUsers().then((users) {
-        _latest = users;
-        return users;
-      });
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,30 +57,21 @@ class _State extends State<UsersRoute> with LunaScrollControllerMixin {
   }
 
   Widget _body() {
-    return LunaRefreshIndicator(
-      context: context,
-      key: _refreshKey,
-      onRefresh: () async => _fetch(),
-      child: FutureBuilder(
-        future: _users,
-        builder: (context, AsyncSnapshot<TailarrServerUsers> snapshot) {
-          if (snapshot.hasError) {
-            return LunaMessage.error(onTap: _refreshKey.currentState!.show);
-          }
-          if (snapshot.hasData) return _content(snapshot.data!);
-          return const LunaLoader();
-        },
-      ),
+    return TailarrServerView<TailarrServerUsers>(
+      load: (api) async => _latest = await api.getUsers(),
+      // Mirror the web UI: newly-enrolled devices appear on their own.
+      every: const Duration(seconds: 15),
+      builder: (context, users, refresh) => _content(users, refresh),
     );
   }
 
-  Widget _content(TailarrServerUsers users) {
+  Widget _content(TailarrServerUsers users, void Function() refresh) {
     if (!users.configured) return _notConfigured();
     if (users.error != null) {
       return LunaMessage(
         text: users.error!,
         buttonText: 'Refresh',
-        onTap: _refreshKey.currentState!.show,
+        onTap: refresh,
       );
     }
     // Pre-0.19.0 servers: the flat machine list is the whole model.
@@ -297,9 +259,8 @@ class _State extends State<UsersRoute> with LunaScrollControllerMixin {
         ),
       ],
       trailing: LunaIconButton(
-        icon: user.isOnline
-            ? Icons.smartphone_rounded
-            : Icons.mobile_off_rounded,
+        icon:
+            user.isOnline ? Icons.smartphone_rounded : Icons.mobile_off_rounded,
         color: user.isOnline ? LunaColours.accent : LunaColours.grey,
       ),
       onTap: () => TailarrServerRoutes.USER_DETAILS.go(
@@ -339,10 +300,12 @@ class _State extends State<UsersRoute> with LunaScrollControllerMixin {
       ),
       contentPadding: LunaDialog.listDialogContentPadding(),
     );
-    if (!flag || selected == null) return;
+    if (!flag || selected == null || !mounted) return;
 
-    final api = context.read<TailarrServerState>().api;
-    await api!.assignDevice(selected!.id, device.id).then((result) {
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
+    await api.assignDevice(selected!.id, device.id).then((result) {
       if (result.ok) {
         showLunaSuccessSnackBar(
           title: 'Device Assigned',
@@ -354,22 +317,27 @@ class _State extends State<UsersRoute> with LunaScrollControllerMixin {
           message: result.error ?? 'Unknown error',
         );
       }
-      _fetch();
+      state.reset();
     }).catchError((error, stack) {
       LunaLogger().error('Device assignment failed', error, stack);
-      showLunaErrorSnackBar(title: 'Assignment Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Assignment Failed',
+        message: serverSentence(error),
+      );
     });
   }
 
   Future<void> _addUser() async {
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
     // A person owns a tailnet tag, and tag ownership belongs to the OAuth
     // client — a static API token acts as a personal credential and can't
     // manage them reliably, so the whole path is gated on oauth mode. (The
     // key itself is minted later, from the person's own page; that surface
     // carries the same gate.)
     try {
-      final info = await api!.getInfo();
+      final info = await api.getInfo();
       if (info.tsapiMode != 'oauth') {
         await TailarrServerDialogs().confirmAction(
           context,
@@ -384,7 +352,10 @@ class _State extends State<UsersRoute> with LunaScrollControllerMixin {
       }
     } catch (error, stack) {
       LunaLogger().error('Fetching server info failed', error, stack);
-      showLunaErrorSnackBar(title: 'Add User Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Add User Failed',
+        message: serverSentence(error),
+      );
       return;
     }
 
@@ -404,24 +375,29 @@ class _State extends State<UsersRoute> with LunaScrollControllerMixin {
       );
       return;
     }
-    return _addPerson(api);
+    return _addPerson(state, api);
   }
 
   /// Creating a person no longer mints a key — keys are issued from the
   /// person's own page, in their Devices section, one per device.
-  Future<void> _addPerson(TailarrServerAPI api) async {
+  Future<void> _addPerson(
+    TailarrServerState state,
+    TailarrServerAPI api,
+  ) async {
     final values = await LunaDialogs().editText(context, 'User Name');
-    if (!values.item1 || values.item2.trim().isEmpty) return;
+    if (!values.item1 || values.item2.trim().isEmpty || !mounted) return;
     final name = values.item2.trim();
     await api.addPerson(name).then((result) {
       // The refresh is deliberately NOT conditional on a key: the response
       // carries none, and gating the refresh on one left the new person
       // invisible until something else reloaded the list.
       if (result.ok) {
-        _fetch();
+        state.reset();
         showLunaSuccessSnackBar(
           title: 'User Added',
-          message: 'Open $name to issue an enrollment key for their device',
+          // It can be done with something left over, and the server says what.
+          message: result.error ??
+              'Open $name to issue an enrollment key for their device',
         );
       } else {
         showLunaErrorSnackBar(
@@ -431,24 +407,29 @@ class _State extends State<UsersRoute> with LunaScrollControllerMixin {
       }
     }).catchError((error, stack) {
       LunaLogger().error('Add person failed', error, stack);
-      showLunaErrorSnackBar(title: 'Add User Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Add User Failed',
+        message: serverSentence(error),
+      );
     });
   }
 
   Future<void> _adoptById() async {
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
+    if (api == null) return;
     final values = await LunaDialogs().editText(
       context,
       'Adopt Device by Node ID',
     );
-    if (!values.item1 || values.item2.isEmpty) return;
-    await api!.adoptUser(values.item2.trim()).then((result) {
+    if (!values.item1 || values.item2.isEmpty || !mounted) return;
+    await api.adoptUser(values.item2.trim()).then((result) {
       if (result.ok) {
         showLunaSuccessSnackBar(
           title: 'Device Adopted',
           message: result.hostname,
         );
-        _fetch();
+        state.reset();
       } else {
         showLunaErrorSnackBar(
           title: 'Adoption Failed',
@@ -457,7 +438,10 @@ class _State extends State<UsersRoute> with LunaScrollControllerMixin {
       }
     }).catchError((error, stack) {
       LunaLogger().error('Device adoption failed', error, stack);
-      showLunaErrorSnackBar(title: 'Adoption Failed', error: error);
+      showLunaErrorSnackBar(
+        title: 'Adoption Failed',
+        message: serverSentence(error),
+      );
     });
   }
 }

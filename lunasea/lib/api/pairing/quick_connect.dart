@@ -76,7 +76,7 @@ class QuickConnect {
     try {
       final started = await c.pairStart(device: deviceLabel);
       if (!started.isValid) {
-        return const QuickConnectResult(QuickConnectStatus.failed, 'start');
+        return QuickConnectResult(QuickConnectStatus.failed, started.error);
       }
       final approve = await c.pairApprove(started.code);
       if (!approve.ok) {

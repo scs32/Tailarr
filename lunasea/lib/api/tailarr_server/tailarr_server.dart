@@ -31,6 +31,52 @@ bool isServerAuthRequired(Object? error) =>
     error is ServerAuthRequiredException ||
     (error is DioException && error.error is ServerAuthRequiredException);
 
+/// The server answered a read, but not with what was asked for.
+class TailarrServerException implements Exception {
+  const TailarrServerException(this.status, [this.sentence]);
+
+  final int? status;
+
+  /// What the server itself says about it, for the person.
+  final String? sentence;
+
+  @override
+  String toString() => 'The server answered $status: ${sentence ?? 'no list'}';
+}
+
+/// What to tell a person about [error]: the server's own sentence if it has
+/// one. A call that changes something is never said to have failed when nobody
+/// can know that.
+String serverSentence(Object? error) {
+  int? status;
+  Object? said;
+  if (error is TailarrServerException) {
+    status = error.status;
+    said = error.sentence;
+  } else if (error is DioException) {
+    status = error.response?.statusCode;
+    final data = error.response?.data;
+    said = data is Map ? data['error'] : null;
+  }
+  if (status == 404 && (said == null || said == 'not found')) {
+    return "Your server doesn't have this yet. Update it first.";
+  }
+  if (said is String && said.isNotEmpty) return said;
+  if (isServerAuthRequired(error)) {
+    return 'Connect this device to your server first.';
+  }
+  if (error is DioException && error.error is! FormatException) {
+    if (error.requestOptions.method != 'GET' && !neverReachedTheServer(error)) {
+      return "The server didn't answer, so we can't tell if it worked. "
+          'Look again in a minute.';
+    }
+    if (status == 500) return 'Something went wrong on the server.';
+    return "The server isn't answering. If it's installing an update, "
+        'that takes about a minute.';
+  }
+  return "We couldn't read the server's answer.";
+}
+
 class TailarrServerAPI {
   /// Lifecycle actions can block while run.sh/stop.sh execute (the server
   /// caps them at 600s); backups/restores stop + tar + start the pod.
@@ -42,7 +88,34 @@ class TailarrServerAPI {
   /// [_GetGate] — keeps a startup burst (pods+network+users+ai+updates) from
   /// hammering `tailscale serve` all at once, so one poisoned connection can't
   /// 401-storm the entire refresh.
-  final _GetGate _gate = _GetGate();
+  _GetGate _gate = _GetGate();
+  CancelToken _reads = CancelToken();
+
+  /// Give up on every read that is still waiting, so that the next one starts
+  /// over. A connection from before the app was in the background is dead, and
+  /// waiting for it takes half a minute.
+  void dropReads() {
+    _reads.cancel();
+    _reads = CancelToken();
+    _gate = _GetGate();
+  }
+
+  /// One read. It either gives the object that holds [key], or it throws: an
+  /// answer that isn't the list must never look like an empty list.
+  Future<Map<String, dynamic>> _read(String path, [String? key]) async {
+    final response = await httpClient.get(path, cancelToken: _reads);
+    final data = response.data;
+    if (response.statusCode == 200 &&
+        data is Map<String, dynamic> &&
+        (key == null || data.containsKey(key))) {
+      return data;
+    }
+    final error = data is Map ? data['error'] : null;
+    throw TailarrServerException(
+      response.statusCode,
+      error is String ? error : null,
+    );
+  }
 
   TailarrServerAPI._internal({required this.httpClient});
 
@@ -72,14 +145,14 @@ class TailarrServerAPI {
 
   Future<TailarrServerInfo> getInfo() =>
       _gate.run('GET api/info', () async {
-        final response = await httpClient.get('api/info');
-        return TailarrServerInfo.fromJson(response.data);
+        final data = await _read('api/info');
+        return TailarrServerInfo.fromJson(data);
       });
 
   Future<List<TailarrServerPod>> getPods() =>
       _gate.run('GET api/pods', () async {
-        final response = await httpClient.get('api/pods');
-        return (response.data['pods'] as List? ?? [])
+        final data = await _read('api/pods', 'pods');
+        return (data['pods'] as List? ?? [])
             .whereType<Map<String, dynamic>>()
             .map(TailarrServerPod.fromJson)
             .toList();
@@ -87,8 +160,8 @@ class TailarrServerAPI {
 
   Future<List<TailarrServerNetworkEntry>> getNetwork() =>
       _gate.run('GET api/network', () async {
-        final response = await httpClient.get('api/network');
-        return (response.data['network'] as List? ?? [])
+        final data = await _read('api/network', 'network');
+        return (data['network'] as List? ?? [])
             .whereType<Map<String, dynamic>>()
             .map(TailarrServerNetworkEntry.fromJson)
             .toList();
@@ -97,14 +170,14 @@ class TailarrServerAPI {
   /// The last 100 log lines are in `result.output`.
   Future<TailarrServerActionResult> getLogs(String pod) =>
       _gate.run('GET api/pods/$pod/logs', () async {
-        final response = await httpClient.get('api/pods/$pod/logs');
-        return TailarrServerActionResult.fromJson(response.data);
+        final data = await _read('api/pods/$pod/logs', 'output');
+        return TailarrServerActionResult.fromJson(data);
       });
 
   Future<List<TailarrServerBackup>> getBackups(String pod) =>
       _gate.run('GET api/pods/$pod/backups', () async {
-        final response = await httpClient.get('api/pods/$pod/backups');
-        return (response.data['backups'] as List? ?? [])
+        final data = await _read('api/pods/$pod/backups', 'backups');
+        return (data['backups'] as List? ?? [])
             .whereType<Map<String, dynamic>>()
             .map(TailarrServerBackup.fromJson)
             .toList();
@@ -160,8 +233,8 @@ class TailarrServerAPI {
 
   Future<TailarrServerUpdates> getUpdates() =>
       _gate.run('GET api/updates', () async {
-        final response = await httpClient.get('api/updates');
-        return TailarrServerUpdates.fromJson(response.data);
+        final data = await _read('api/updates', 'images');
+        return TailarrServerUpdates.fromJson(data);
       });
 
   Future<void> refreshUpdates() async {
@@ -174,8 +247,8 @@ class TailarrServerAPI {
 
   Future<TailarrServerUsers> getUsers() =>
       _gate.run('GET api/users', () async {
-        final response = await httpClient.get('api/users');
-        return TailarrServerUsers.fromJson(response.data);
+        final data = await _read('api/users', 'configured');
+        return TailarrServerUsers.fromJson(data);
       });
 
   // NOTE: there is deliberately no `createUserKey()`. `POST /api/users/keys`
@@ -199,9 +272,8 @@ class TailarrServerAPI {
   }
 
   /// Revoke a single device: deauthorize its tailnet node and drop its person
-  /// binding. Contract (pending server support — see issue #1): the route
-  /// 404s until the server ships it, so a revoke is inert (surfaces "unknown
-  /// request") rather than harmful meanwhile. NEVER call this for the caller's
+  /// binding. An older server doesn't know the address and answers 404, so a
+  /// revoke does nothing there. NEVER call this for the caller's
   /// own device — the app guards that in the UI (leave via Settings instead).
   Future<TailarrServerActionResult> revokeDevice(String nodeId) async {
     final response = await httpClient.post(
@@ -297,8 +369,7 @@ class TailarrServerAPI {
     return TailarrServerActionResult.fromJson(response.data);
   }
 
-  /// Issue/fetch the person's ntfy credentials (server v0.20.0+; gated on
-  /// TailarrServerUsers.ntfy). Topics mirror their access badges.
+  /// Issue/fetch the person's ntfy credentials (server v0.20.0+). Topics mirror their access badges.
   Future<TailarrServerNotificationCredentials> getPersonNotifications(
     String id,
   ) async {
@@ -335,8 +406,8 @@ class TailarrServerAPI {
   /// not connected), same as every other `/api/*` read.
   Future<TailarrServerAIConfig> getAIConfig() =>
       _gate.run('GET api/ai', () async {
-        final response = await httpClient.get('api/ai');
-        return TailarrServerAIConfig.fromJson(response.data);
+        final data = await _read('api/ai');
+        return TailarrServerAIConfig.fromJson(data);
       });
 
   /// Set the AI provider + raw key (stored 0600 server-side, never echoed). The

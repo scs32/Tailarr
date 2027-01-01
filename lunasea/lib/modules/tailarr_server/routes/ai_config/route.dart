@@ -22,23 +22,15 @@ class AIConfigRoute extends StatefulWidget {
 
 class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  final _refreshKey = GlobalKey<RefreshIndicatorState>();
 
   // Write-only key entry — never seeded from the server (it can't be), and
   // wiped on a successful save so a raw key is never retained in the widget.
   final _keyController = TextEditingController();
   final _modelController = TextEditingController();
 
-  Future<TailarrServerAIConfig>? _config;
   String? _provider;
   bool _saving = false;
   bool _prefilled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetch();
-  }
 
   @override
   void dispose() {
@@ -47,23 +39,19 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
     super.dispose();
   }
 
-  void _fetch() {
-    final api = context.read<TailarrServerState>().api;
-    setState(() {
-      _config = api?.getAIConfig().then((config) {
-        // Seed the editable fields once from the server's current config; don't
-        // clobber in-progress edits on later refreshes.
-        if (!_prefilled) {
-          _prefilled = true;
-          _provider = config.provider.isNotEmpty
-              ? config.provider
-              : (config.providers.isNotEmpty ? config.providers.first : 'gemini');
-          _modelController.text =
-              config.model.isNotEmpty ? config.model : _kAIDefaultModel;
-        }
-        return config;
-      });
-    });
+  Future<TailarrServerAIConfig> _load(TailarrServerAPI api) async {
+    final config = await api.getAIConfig();
+    // Seed the editable fields once from the server's current config; don't
+    // clobber in-progress edits on later refreshes.
+    if (!_prefilled && mounted) {
+      _prefilled = true;
+      _provider = config.provider.isNotEmpty
+          ? config.provider
+          : (config.providers.isNotEmpty ? config.providers.first : 'gemini');
+      _modelController.text =
+          config.model.isNotEmpty ? config.model : _kAIDefaultModel;
+    }
+    return config;
   }
 
   @override
@@ -108,26 +96,9 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
         text: "This device can't manage AI settings (needs server access).",
       );
     }
-    return LunaRefreshIndicator(
-      context: context,
-      key: _refreshKey,
-      onRefresh: () async => _fetch(),
-      child: FutureBuilder(
-        future: _config,
-        builder: (context, AsyncSnapshot<TailarrServerAIConfig> snapshot) {
-          if (snapshot.hasError) {
-            if (isServerAuthRequired(snapshot.error)) {
-              return LunaMessage(
-                text: 'You need admin access to manage AI settings, and this '
-                    'device must be connected to the server.',
-              );
-            }
-            return LunaMessage.error(onTap: _refreshKey.currentState!.show);
-          }
-          if (snapshot.hasData) return _content(snapshot.data!);
-          return const LunaLoader();
-        },
-      ),
+    return TailarrServerView<TailarrServerAIConfig>(
+      load: _load,
+      builder: (context, config, _) => _content(config),
     );
   }
 
@@ -189,7 +160,8 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
   Future<void> _pickProvider(List<String> providers) async {
     if (providers.length <= 1) {
       // Nothing to choose — keep the single supported provider selected.
-      setState(() => _provider = providers.isNotEmpty ? providers.first : 'gemini');
+      setState(
+          () => _provider = providers.isNotEmpty ? providers.first : 'gemini');
       return;
     }
     await LunaDialog.dialog(
@@ -252,7 +224,8 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
   }
 
   Future<void> _save() async {
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
     if (api == null) return;
     final key = _keyController.text.trim();
     if (key.isEmpty) {
@@ -285,7 +258,7 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
           title: 'AI Provider Saved',
           message: 'API key set ✓',
         );
-        _fetch();
+        state.reset();
       } else {
         showLunaErrorSnackBar(
           title: 'Save Failed',
@@ -294,14 +267,19 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
       }
     } catch (error, stack) {
       LunaLogger().error('Saving AI provider config failed', error, stack);
-      if (mounted) showLunaErrorSnackBar(title: 'Save Failed', error: error);
+      if (mounted)
+        showLunaErrorSnackBar(
+          title: 'Save Failed',
+          message: serverSentence(error),
+        );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _remove() async {
-    final api = context.read<TailarrServerState>().api;
+    final state = context.read<TailarrServerState>();
+    final api = state.api;
     if (api == null) return;
     final confirmed = await TailarrServerDialogs().confirmAction(
       context,
@@ -312,7 +290,7 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
       buttonText: 'Remove',
       buttonColor: LunaColours.red,
     );
-    if (!confirmed) return;
+    if (!confirmed || !mounted) return;
     try {
       final result = await api.clearAIConfig();
       if (!mounted) return;
@@ -322,7 +300,7 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
           title: 'API Key Removed',
           message: 'The AI provider config was cleared.',
         );
-        _fetch();
+        state.reset();
       } else {
         showLunaErrorSnackBar(
           title: 'Remove Failed',
@@ -331,7 +309,11 @@ class _State extends State<AIConfigRoute> with LunaScrollControllerMixin {
       }
     } catch (error, stack) {
       LunaLogger().error('Clearing AI provider config failed', error, stack);
-      if (mounted) showLunaErrorSnackBar(title: 'Remove Failed', error: error);
+      if (mounted)
+        showLunaErrorSnackBar(
+          title: 'Remove Failed',
+          message: serverSentence(error),
+        );
     }
   }
 }

@@ -11,16 +11,8 @@ class UpdatesRoute extends StatefulWidget {
   State<UpdatesRoute> createState() => _State();
 }
 
-class _State extends State<UpdatesRoute>
-    with LunaScrollControllerMixin, LunaLoadCallbackMixin {
+class _State extends State<UpdatesRoute> with LunaScrollControllerMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  final _refreshKey = GlobalKey<RefreshIndicatorState>();
-
-  @override
-  Future<void> loadCallback() async {
-    context.read<TailarrServerState>().resetUpdates();
-    await context.read<TailarrServerState>().updates;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,8 +39,16 @@ class _State extends State<UpdatesRoute>
           text: 'Check Now',
           icon: LunaIcons.REFRESH,
           onTap: () async {
-            final state = context.read<TailarrServerState>();
-            await state.api!.refreshUpdates();
+            final api = context.read<TailarrServerState>().api;
+            try {
+              await api?.refreshUpdates();
+            } catch (error) {
+              showLunaErrorSnackBar(
+                title: 'Update Check Failed',
+                message: serverSentence(error),
+              );
+              return;
+            }
             showLunaInfoSnackBar(
               title: 'Checking for Updates',
               message: 'Refresh in a moment to see results',
@@ -60,34 +60,19 @@ class _State extends State<UpdatesRoute>
   }
 
   Widget _body() {
-    return LunaRefreshIndicator(
-      context: context,
-      key: _refreshKey,
-      onRefresh: loadCallback,
-      child: Selector<TailarrServerState, Future<TailarrServerUpdates>?>(
-        selector: (_, state) => state.updates,
-        builder: (context, updates, _) => FutureBuilder(
-          future: updates,
-          builder: (context, AsyncSnapshot<TailarrServerUpdates> snapshot) {
-            if (snapshot.hasError) {
-              return LunaMessage.error(onTap: _refreshKey.currentState!.show);
-            }
-            if (snapshot.hasData) return _list(snapshot.data!);
-            return const LunaLoader();
-          },
-        ),
-      ),
+    return TailarrServerView<TailarrServerUpdates>(
+      load: (api) => api.getUpdates(),
+      builder: (context, updates, refresh) => _list(updates, refresh),
     );
   }
 
-  Widget _list(TailarrServerUpdates updates) {
+  Widget _list(TailarrServerUpdates updates, void Function() refresh) {
     if (updates.images.isEmpty) {
       return LunaMessage(
-        text: updates.checking
-            ? 'Checking for Updates…'
-            : 'No Image Data Found',
+        text:
+            updates.checking ? 'Checking for Updates…' : 'No Image Data Found',
         buttonText: 'Refresh',
-        onTap: _refreshKey.currentState!.show,
+        onTap: refresh,
       );
     }
     final images = [...updates.images]..sort((a, b) {
@@ -110,9 +95,8 @@ class _State extends State<UpdatesRoute>
         TextSpan(
           text: image.updateAvailable ? 'Update available' : 'Up to date',
           style: TextStyle(
-            color: image.updateAvailable
-                ? LunaColours.orange
-                : LunaColours.accent,
+            color:
+                image.updateAvailable ? LunaColours.orange : LunaColours.accent,
             fontWeight: LunaUI.FONT_WEIGHT_BOLD,
           ),
         ),
@@ -121,8 +105,7 @@ class _State extends State<UpdatesRoute>
         icon: image.updateAvailable
             ? Icons.download_rounded
             : Icons.check_circle_rounded,
-        color:
-            image.updateAvailable ? LunaColours.orange : LunaColours.accent,
+        color: image.updateAvailable ? LunaColours.orange : LunaColours.accent,
       ),
     );
   }

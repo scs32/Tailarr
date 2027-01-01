@@ -66,6 +66,9 @@ class TailarrServerPod {
   final String busy;
   final String identity;
 
+  /// A part of Tailarr itself. The server updates it, and refuses to stop it.
+  final bool system;
+
   const TailarrServerPod({
     required this.name,
     required this.state,
@@ -77,6 +80,7 @@ class TailarrServerPod {
     required this.updateAvailable,
     required this.busy,
     required this.identity,
+    this.system = false,
   });
 
   bool get isRunning => state == 'running';
@@ -97,6 +101,7 @@ class TailarrServerPod {
       updateAvailable: _bool(json['update']),
       busy: busy == null || busy == false ? '' : busy.toString(),
       identity: _string(json['identity']),
+      system: _bool(json['system']),
     );
   }
 }
@@ -254,10 +259,6 @@ class TailarrServerUsers {
   final List<TailarrServerUserDevice> users;
   final List<String> services;
 
-  /// v0.20.0+: the notifications system pod is set up — per-person
-  /// notification credentials can be issued.
-  final bool ntfy;
-
   const TailarrServerUsers({
     required this.configured,
     required this.error,
@@ -265,7 +266,6 @@ class TailarrServerUsers {
     required this.people,
     required this.users,
     required this.services,
-    required this.ntfy,
   });
 
   factory TailarrServerUsers.fromJson(Map<String, dynamic> json) {
@@ -284,7 +284,6 @@ class TailarrServerUsers {
           .toList(),
       services:
           (json['services'] as List? ?? []).map((e) => e.toString()).toList(),
-      ntfy: _bool(json['ntfy']),
     );
   }
 }
