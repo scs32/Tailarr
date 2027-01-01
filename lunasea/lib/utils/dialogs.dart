@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lunasea/core.dart';
+import 'package:lunasea/modules/chat/core/store.dart';
 
 class LunaDialogs {
   /// Show an an edit text prompt.
@@ -60,6 +61,7 @@ class LunaDialogs {
     String serverName,
   ) async {
     bool flag = false;
+    final talked = ChatStore.all(ChatStore.ownerOf(serverName)).isNotEmpty;
     await LunaDialog.dialog(
       context: context,
       title: 'Leave Server',
@@ -76,6 +78,8 @@ class LunaDialogs {
       content: [
         LunaDialog.textContent(
           text: "You'll disconnect from $serverName and its services. "
+              '${talked ? 'Your conversations with it will be deleted from '
+                  'this phone. ' : ''}'
               'You can rejoin later with a new invite.',
         ),
       ],

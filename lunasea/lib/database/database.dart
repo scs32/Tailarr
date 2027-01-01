@@ -43,7 +43,9 @@ class LunaDatabase {
 
   Future<void> open() async {
     await LunaBox.open();
-    if (LunaBox.profiles.isEmpty) await bootstrap();
+    // ⚠️ Nobody asked for this, so the conversations stay. They count as those
+    // of a profile that is gone, and can be deleted on their page.
+    if (LunaBox.profiles.isEmpty) await bootstrap(keep: {LunaBox.chats});
     await migrateGlobalTailscaleToProfile();
     await migrateLegacyServerProfiles();
   }
@@ -139,16 +141,18 @@ class LunaDatabase {
     }
   }
 
-  Future<void> bootstrap() async {
+  Future<void> bootstrap({Set<LunaBox> keep = const {}}) async {
     const defaultProfile = LunaProfile.DEFAULT_PROFILE;
-    await clear();
+    await clear(keep: keep);
 
     LunaBox.profiles.update(defaultProfile, LunaProfile());
     LunaSeaDatabase.ENABLED_PROFILE.update(defaultProfile);
   }
 
-  Future<void> clear() async {
-    for (final box in LunaBox.values) await box.clear();
+  Future<void> clear({Set<LunaBox> keep = const {}}) async {
+    for (final box in LunaBox.values) {
+      if (!keep.contains(box)) await box.clear();
+    }
   }
 
   /// The boxes a config backup/restore actually repopulates. The inbox
