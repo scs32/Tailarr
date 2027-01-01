@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:lunasea/core.dart';
 import 'package:lunasea/modules/voice/core/state.dart';
-import 'package:lunasea/modules/voice/widgets/assistant_orb.dart';
-import 'package:lunasea/modules/voice/widgets/heard_bars.dart';
+import 'package:lunasea/modules/voice/widgets/voice_nebula.dart';
 
 /// The voice-assistant surface: a plain, conventional chat window you talk or
 /// type to (Gemini Live). Message bubbles + scrollback + a text input with a
@@ -19,7 +18,7 @@ import 'package:lunasea/modules/voice/widgets/heard_bars.dart';
 /// "Tools available…", per-tool call traces, and connection/status readouts are
 /// deliberately NOT shown to the user. Only real, actionable errors (e.g. "AI
 /// isn't enabled — ask your admin", mic-permission denied) surface, as a quiet
-/// centered notice. The mesh orb appears only while a live-voice session is
+/// centered notice. The cloud appears only while a live-voice session is
 /// active, as a listening/speaking indicator — not as a dashboard.
 class AssistantView extends StatefulWidget {
   const AssistantView({
@@ -126,37 +125,18 @@ class _AssistantViewState extends State<AssistantView> {
     );
   }
 
-  /// A small, quiet orb shown only while the live-voice lane is active, as a
+  /// A small cloud shown only while the live-voice lane is active, as a
   /// listening/thinking/speaking indicator. Not a dashboard, not a status
   /// readout — just visual feedback that the mic is live.
   Widget _voiceIndicator(VoiceAssistantState state) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          AssistantOrb(
-            size: 72.0,
-            intensity: _intensityFor(state),
-          ),
-          const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
-          HeardBars(state.heard),
-        ],
+      child: VoiceNebula(
+        size: 120.0,
+        loudness: () => state.loudness.now,
+        thinking: state.activity == VoiceActivity.thinking,
       ),
     );
-  }
-
-  double _intensityFor(VoiceAssistantState state) {
-    switch (state.activity) {
-      case VoiceActivity.speaking:
-        return 1.0;
-      case VoiceActivity.thinking:
-        return 0.9;
-      case VoiceActivity.listening:
-        return 0.7;
-      case VoiceActivity.idle:
-        return 0.4;
-    }
   }
 
   Widget _transcript(List<VoiceMessage> visible) {

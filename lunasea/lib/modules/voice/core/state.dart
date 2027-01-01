@@ -6,7 +6,7 @@ import 'package:lunasea/system/state.dart';
 import 'package:lunasea/system/logger.dart';
 import 'package:lunasea/modules/voice/core/find_voice.dart';
 import 'package:lunasea/modules/voice/core/gemini_voice.dart';
-import 'package:lunasea/modules/voice/core/heard.dart';
+import 'package:lunasea/modules/voice/core/loudness.dart';
 import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
@@ -151,8 +151,8 @@ class VoiceAssistantState extends LunaModuleState {
   Voice? _session;
   VoiceAudioIO? _audio;
 
-  /// What the microphone hears right now.
-  final Heard heard = Heard();
+  /// Of the person, or of the voice that answers.
+  final Loudness loudness = Loudness();
   final List<VoiceMessage> messages = [];
   StreamSubscription<VoiceEvent>? _listening;
 
@@ -292,7 +292,7 @@ class VoiceAssistantState extends LunaModuleState {
     _listening = null;
     _audio?.dispose();
     _audio = null;
-    heard.silence();
+    loudness.silence();
     _session?.close();
     _session = null;
     _draft = '';
@@ -524,6 +524,7 @@ class VoiceAssistantState extends LunaModuleState {
         if (!_voiceActive) return;
         _beginReply();
         _audio?.feedPlayback(sound);
+        loudness.says(sound, _audio?.speaks ?? 24000);
         _setActivity(VoiceActivity.speaking);
       case VoiceInterrupted():
         _interruptedEvents += 1;
@@ -534,6 +535,7 @@ class VoiceAssistantState extends LunaModuleState {
         // what produced the every-couple-of-seconds stutter. See
         // voice_audio_io.dart.
         _audio?.flushPlayback(cause: VoiceFlushCause.bargeIn);
+        loudness.interrupted();
         _setActivity(VoiceActivity.listening);
       case VoiceTrouble(:final error):
         _liveErrors += 1;
@@ -630,7 +632,7 @@ class VoiceAssistantState extends LunaModuleState {
       // a stream callback is not a recoverable place to find that out.
       if (!playbackOnly) {
         await audio.captureInto((pcm) {
-          heard.add(pcm);
+          loudness.hears(pcm, audio.hears);
           _session?.hear(pcm);
         });
       }
@@ -686,7 +688,7 @@ class VoiceAssistantState extends LunaModuleState {
     await _audio?.stop();
     await _audio?.dispose();
     _audio = null;
-    heard.silence();
+    loudness.silence();
     notifyListeners();
   }
 

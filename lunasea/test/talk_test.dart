@@ -22,7 +22,7 @@ import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_credentials.dart';
 import 'package:lunasea/modules/voice/routes/voice/route.dart';
-import 'package:lunasea/modules/voice/widgets/heard_bars.dart';
+import 'package:lunasea/modules/voice/widgets/voice_nebula.dart';
 import 'package:lunasea/router/router.dart';
 import 'package:lunasea/router/routes/dashboard.dart';
 import 'package:lunasea/widgets/pages/first_run_landing.dart';
@@ -163,32 +163,27 @@ void main() {
       expect(screen, [true]);
     });
 
-    check('the bars move with what the microphone hears, until it’s off',
+    check('the cloud moves with the person and with the answer, until it’s off',
         (tester) async {
-      double middle() => tester
-          .getSize(
-            find.descendant(
-              of: find.byType(HeardBars),
-              matching: find.byType(AnimatedContainer),
-            ).at(2),
-          )
-          .height;
       await start(tester);
-      expect(middle(), 4.0);
-      sounds.single.microphone!(tone(50));
-      await settle(tester);
-      expect(middle(), greaterThan(20.0));
-      sounds.single.microphone!(tone(50, loud: false));
-      await settle(tester);
-      expect(middle(), 4.0);
-      sounds.single.microphone!(tone(50));
       final state = talk(tester);
+      double shown() => tester
+          .widget<VoiceNebula>(find.byType(VoiceNebula))
+          .loudness();
+      expect(shown(), 0.0);
+      sounds.single.microphone!(tone(50));
+      expect(shown(), greaterThan(0.5));
+      sounds.single.microphone!(tone(50, loud: false));
+      expect(shown(), 0.0);
+      lines.single.say(VoiceSound(tone(5000)));
+      await settle(tester);
+      expect(shown(), greaterThan(0.5));
       await tester.tap(find.byTooltip('Hang Up'));
       await settle(tester);
-      expect(find.byType(HeardBars), findsNothing);
+      expect(find.byType(VoiceNebula), findsNothing);
       // One last piece that was still on its way.
       sounds.single.microphone!(tone(50));
-      expect(state.heard.value, 0.0);
+      expect(state.loudness.now, 0.0);
     });
 
     check('what was understood and its answer are in the conversation',

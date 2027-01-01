@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lunasea/core.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/talk.dart';
-import 'package:lunasea/modules/voice/widgets/assistant_orb.dart';
-import 'package:lunasea/modules/voice/widgets/heard_bars.dart';
+import 'package:lunasea/modules/voice/widgets/voice_nebula.dart';
 
 /// Between the conversation and the line to write in: the voice, while
 /// somebody talks with it, and why it stopped.
@@ -61,15 +60,10 @@ class TalkStrip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          AssistantOrb(
-            size: 56.0,
-            intensity: opening
-                ? 0.4
-                : talk.speaking
-                    ? 1.0
-                    : thinking
-                        ? 0.9
-                        : 0.7,
+          VoiceNebula(
+            size: 96.0,
+            loudness: () => talk.loudness.now,
+            thinking: opening || thinking,
           ),
           const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
           Expanded(
@@ -92,10 +86,6 @@ class TalkStrip extends StatelessWidget {
                                 : LunaColours.white,
                           ),
           ),
-          if (!opening) ...[
-            const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
-            HeardBars(talk.heard),
-          ],
         ],
       ),
     );
