@@ -746,6 +746,26 @@ void main() {
     });
   });
 
+  /// One message and its answer, in real time.
+  Future<void> talk(
+    ChatState state,
+    String message,
+    void Function(Talk) answer,
+  ) async {
+    Future<void> until(bool Function() there) async {
+      for (var i = 0; i < 400 && !there(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(there(), isTrue, reason: 'it never came: $message');
+    }
+
+    final before = talks.length;
+    unawaited(state.say(message));
+    await until(() => talks.length > before);
+    answer(talks.last);
+    await until(() => !state.busy);
+  }
+
   test('keep their profile when its name changes', () async {
     // Without an identity only the name tells whose they are.
     await LunaBox.profiles.update('Old', LunaProfile());
@@ -753,10 +773,7 @@ void main() {
     LunaSeaDatabase.ENABLED_PROFILE.update('Old');
     final state = ChatState();
     addTearDown(state.dispose);
-    unawaited(state.say('Hello'));
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-    talks.last.end('a1');
-    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await talk(state, 'Hello', (one) => one.end('a1'));
     await ChatStore.move(ChatStore.ownerOf('Old'), ChatStore.ownerOf('New'));
     LunaSeaDatabase.ENABLED_PROFILE.update('New');
     state.reset();
@@ -768,22 +785,24 @@ void main() {
     final state = ChatState();
     addTearDown(state.dispose);
     for (var i = 0; i < 30; i++) {
-      unawaited(state.say('Message $i'));
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-      talks.last
-        ..text(i == 29 ? 'x' * 20000 : 'Answer $i')
-        ..end('a$i');
-      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await talk(
+        state,
+        'Message $i',
+        (one) => one
+          ..text(i == 29 ? 'x' * 20000 : 'Answer $i')
+          ..end('a$i'),
+      );
     }
     final said = state.current.said();
     expect(said, hasLength(40));
     expect(said.last['text'], 'x' * 20000);
-    unawaited(state.say('y' * 2000));
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-    talks.last
-      ..text('z' * 3000)
-      ..end('b');
-    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await talk(
+      state,
+      'y' * 2000,
+      (one) => one
+        ..text('z' * 3000)
+        ..end('b'),
+    );
     expect(
       state.current.said().map((one) => one['text']![0]),
       ['y', 'z'],
