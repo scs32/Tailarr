@@ -27,11 +27,13 @@ uniform vec4 uPunch;
 out vec4 fragColor;
 
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*f*(f*(f*6.-15.)+10.);
  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
  mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.07+3.1;a*=.5;}return v;}
-float web(vec3 p){float v=0.,a=.55;for(int i=0;i<3;i++){float n=1.-abs(2.*noise(p)-1.);v+=a*n*n*n;p=p*2.1+5.3;a*=.5;}return v;}
+// Each size of eddy is turned against the one before, or the grid of the noise shows.
+const mat3 TURN=mat3(0.,.80,.60,-.80,.36,-.48,-.60,-.48,.64);
+float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=TURN*p*2.07+3.1;a*=.5;}return v;}
+float web(vec3 p){float v=0.,a=.55;for(int i=0;i<3;i++){float n=1.-abs(2.*noise(p)-1.);v+=a*n*n*n;p=TURN*p*2.1+5.3;a*=.5;}return v;}
 vec3 turn(vec3 s,float a){float c=cos(a),d=sin(a);return vec3(c*s.x+d*s.z,s.y,c*s.z-d*s.x);}
 float star(vec2 p,float size){float d=length(p);vec2 q=abs(p);
  return exp(-d*d/(size*size))+.10*exp(-d/(size*2.2))+.5*exp(-q.x/(size*3.6))*exp(-q.y/(size*.22))+.5*exp(-q.y/(size*3.6))*exp(-q.x/(size*.22));}
@@ -45,14 +47,13 @@ void main(){
  vec2 q=p/R;
  vec3 sum=vec3(0.);float through=1.;
  const int N=18;
- float shake=hash(vec3(at,1.))-.5;
  for(int i=0;i<N;i++){
-  float z=1.05-2.1*(float(i)+.5+shake*.22)/float(N);
+  float z=1.05-2.1*(float(i)+.5)/float(N);
   vec3 s=vec3(q,z);float d=length(s);
   if(d>1.3)continue;
   float hit=front(d);
   vec3 g=s*(1.-.16*hit/(d+.25));          // a front pushes the gas along
-  vec3 t=turn(g,uTime*.06),w=t*1.7+(.38+.30*L)*(vec3(noise(t*2.2+uPhase),noise(t*2.2+7.-uPhase),noise(t*2.2+13.+uPhase*.7))*2.-1.);
+  vec3 t=turn(g,uTime*.06),w=t*1.7+(.38+.30*L)*(vec3(noise(TURN*t*2.2+uPhase),noise(t.zxy*2.2+7.-uPhase),noise(t.yzx*TURN*2.2+13.+uPhase*.7))*2.-1.);
   float n=fbm(w*1.35);
   vec3 glow;float thick;
   float body=1.-smoothstep(.60,1.06,d+(n-.5)*.7);
