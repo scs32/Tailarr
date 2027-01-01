@@ -116,6 +116,7 @@ Future<void> leave(WidgetTester tester) async {
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  const folders = MethodChannel('plugins.flutter.io/path_provider');
 
   setUp(() async {
     // Without an answer here a page in a test waits for it forever.
@@ -124,6 +125,11 @@ void main() {
       (call) async => call.method == 'status'
           ? '{"running": true, "tailnet": {"magicDNSSuffix": "example.ts.net"}}'
           : null,
+    );
+    // No folder for the pictures of the web, so none is fetched or kept.
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      folders,
+      (_) => Completer<Object?>().future,
     );
     talks.clear();
     server = StandInServer(talking);
@@ -140,6 +146,16 @@ void main() {
     binding.resetInternalState();
     await Hive.close();
   });
+
+  /// Leaving a profile tidies up its messages, in a folder of the app.
+  void theAppHasAFolder() {
+    final folder = Directory.systemTemp.createTempSync('chat_test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      folders,
+      (_) async => folder.path,
+    );
+  }
 
   void check(String what, Future<void> Function(WidgetTester tester) body) =>
       testWidgets(what, (tester) async {
@@ -488,6 +504,15 @@ void main() {
       talks.last.end('a2');
     });
 
+    check('isn’t part of what was said', (tester) async {
+      server.answer = (_) => throw const SocketException('Connection refused');
+      await write(tester, 'Never heard');
+      server.answer = talking;
+      await write(tester, 'Hello');
+      expect(talks.last.body['said'], isEmpty);
+      talks.last.end('a1');
+    });
+
     check('can be a tap', (tester) async {
       await twoQuestions(tester);
       server.answer = (_) => throw const SocketException('Connection refused');
@@ -711,6 +736,7 @@ void main() {
       await settle(tester);
       LunaSeaDatabase.ENABLED_PROFILE.update('Cabin');
       state(tester).reset();
+      theAppHasAFolder();
       await tester.runAsync(
         () => LunaProfileTools().remove('Home', showSnackbar: false),
       );
@@ -784,13 +810,7 @@ void main() {
       expect(says('“Sprite Fright” is requested.'), findsOneWidget);
       expect(server.calls, isEmpty, reason: 'the demo went to the network');
 
-      // Leaving a profile tidies up its messages, in a folder of the app.
-      final folder = Directory.systemTemp.createTempSync('chat_test');
-      addTearDown(() => folder.deleteSync(recursive: true));
-      binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/path_provider'),
-        (_) async => folder.path,
-      );
+      theAppHasAFolder();
       await tester.runAsync(() async {
         await LunaProfileTools().leaveDemo();
         // What it has only begun by then.

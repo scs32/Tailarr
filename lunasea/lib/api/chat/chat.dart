@@ -169,6 +169,7 @@ class ChatClient {
       BaseOptions(
         baseUrl: 'http://$host/',
         connectTimeout: const Duration(seconds: 8),
+        // For the first line, and between two.
         receiveTimeout: silence,
       ),
     );
@@ -210,8 +211,7 @@ class ChatClient {
     try {
       final lines = const Utf8Decoder(allowMalformed: true)
           .bind(answer.data!.stream)
-          .transform(const LineSplitter())
-          .timeout(silence);
+          .transform(const LineSplitter());
       await for (final line in lines) {
         final event = _read(line);
         if (event == null) continue;
@@ -268,7 +268,7 @@ class ChatClient {
   static Future<Exception> _refusal(Response<ResponseBody> answer) async {
     Map said = const {};
     try {
-      final text = await utf8.decodeStream(answer.data!.stream).timeout(silence);
+      final text = await utf8.decodeStream(answer.data!.stream);
       final body = json.decode(text);
       if (body is Map) said = body;
     } catch (_) {
