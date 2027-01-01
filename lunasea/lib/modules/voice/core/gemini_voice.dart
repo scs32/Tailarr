@@ -1,4 +1,4 @@
-/// Orchestrates the in-app voice loop: Gemini Live <-> Tailarr MCP.
+/// Gemini's voice: Gemini Live <-> Tailarr MCP.
 ///
 ///   text/mic -> Gemini Live -> function_call -> Tailarr MCP (funnel, as person)
 ///                    ^                                    |
@@ -14,11 +14,10 @@ import 'dart:typed_data';
 
 import 'package:lunasea/modules/voice/core/gemini_live_client.dart';
 import 'package:lunasea/modules/voice/core/mcp_tool_proxy.dart';
+import 'package:lunasea/modules/voice/core/voice.dart';
 
-// Re-export so callers (state, harness) get kDefaultLiveModel / sample rates
-// without importing the client directly.
 export 'package:lunasea/modules/voice/core/gemini_live_client.dart'
-    show kDefaultLiveModel, kMicSampleRate, kOutputSampleRate;
+    show kDefaultLiveModel;
 
 const String kVoiceSystemInstruction =
     'You are the voice of a household media server (Tailarr). Answer spoken '
@@ -27,17 +26,8 @@ const String kVoiceSystemInstruction =
     'you may do. Keep replies to one or two sentences. Never claim to have '
     'changed anything — these tools are read-only status/search tools.';
 
-/// A record of one proxied tool call, surfaced for the transcript/debug view.
-class ToolActivity {
-  ToolActivity({required this.name, required this.args, this.result, this.isError = false});
-  final String name;
-  final Map<String, dynamic> args;
-  String? result;
-  bool isError;
-}
-
-class VoiceSession {
-  VoiceSession({
+class GeminiVoice implements Voice {
+  GeminiVoice({
     required this.apiKey,
     required this.mcpUrl,
     required this.mcpToken,
@@ -57,37 +47,30 @@ class VoiceSession {
   GeminiLiveClient? _client;
   List<McpTool> _tools = const [];
 
-  final _toolActivity = StreamController<ToolActivity>.broadcast();
+  final _events = StreamController<VoiceEvent>.broadcast();
 
-  /// Fires for each tool call proxied to the MCP.
-  Stream<ToolActivity> get toolActivity => _toolActivity.stream;
-  Stream<String> get outputTranscript => _client!.outputTranscript;
-  Stream<String> get inputTranscript => _client!.inputTranscript;
-  Stream<Uint8List> get audio => _client!.audio;
-  Stream<void> get turnComplete => _client!.turnComplete;
+  @override
+  Stream<VoiceEvent> get events => _events.stream;
 
-  /// Fires when the user barges in over the model's spoken answer — the audio
-  /// player must flush its queued output.
-  Stream<void> get interrupted => _client!.interrupted;
+  @override
+  int get hears => kMicSampleRate;
+  @override
+  int get speaks => kOutputSampleRate;
 
-  Stream<Object> get errors => _client!.errors;
-
-  /// Fires when the Live socket drops AFTER a successful setup — an unexpected
-  /// disconnect. The state layer must leave `ready` when this fires; see
-  /// [GeminiLiveClient.closed].
-  Stream<String> get closed => _client!.closed;
+  /// Who the server says this person is. Known once it's open.
+  String whoami = '';
 
   List<String> get exposedTools => [for (final t in _tools) t.name];
 
-  /// Connect the MCP + open the Live session. Returns the whoami summary as a
-  /// connectivity proof.
-  Future<String> start() async {
+  /// Connect the MCP + open the Live session.
+  @override
+  Future<void> open() async {
     await _mcp.initialize();
-    final whoami = await _mcp.callTool('whoami', {});
+    whoami = (await _mcp.callTool('whoami', {})).summary;
     _tools = await _mcp.listTools(readonlyOnly: true);
     final decls = [for (final t in _tools) toFunctionDeclaration(t)];
 
-    _client = GeminiLiveClient(
+    final client = _client = GeminiLiveClient(
       apiKey: apiKey,
       ephemeralToken: ephemeralToken,
       model: model,
@@ -95,19 +78,36 @@ class VoiceSession {
       functionDeclarations: decls,
       onToolCall: _handleToolCalls,
     );
-    await _client!.connect();
-    return whoami.summary;
+    await client.connect();
+    _pass(client.outputTranscript, VoiceSays.new);
+    _pass(client.inputTranscript, VoiceHeard.new);
+    _pass(client.turnComplete, (_) => const VoiceDone());
+    _pass(client.audio, VoiceSound.new);
+    _pass(client.interrupted, (_) => const VoiceInterrupted());
+    _pass(client.errors, VoiceTrouble.new);
+    _pass(client.closed, VoiceClosed.new);
+  }
+
+  void _pass<T>(Stream<T> from, VoiceEvent Function(T) as) =>
+      from.listen((one) => _say(as(one)));
+
+  void _say(VoiceEvent event) {
+    if (!_events.isClosed) _events.add(event);
   }
 
   Future<List<LiveFunctionResponse>> _handleToolCalls(List<LiveFunctionCall> calls) async {
     final responses = <LiveFunctionResponse>[];
     for (final fc in calls) {
-      final activity = ToolActivity(name: fc.name, args: fc.args);
-      _toolActivity.add(activity);
+      _say(VoiceTool(fc.name, fc.args));
       final result = await _mcp.callTool(fc.name, fc.args);
-      activity.result = result.summary;
-      activity.isError = result.isError;
-      _toolActivity.add(activity);
+      _say(
+        VoiceTool(
+          fc.name,
+          fc.args,
+          result: result.summary,
+          isError: result.isError,
+        ),
+      );
       responses.add(LiveFunctionResponse(
         id: fc.id,
         name: fc.name,
@@ -150,15 +150,19 @@ class VoiceSession {
     });
   }
 
-  /// Fire-and-forget text turn for the UI (updates arrive via the streams).
-  void sendUserText(String text) => _client!.sendText(text);
+  /// The answer arrives with the [events].
+  @override
+  void write(String text) => _client!.sendText(text);
 
-  void sendAudioChunk(List<int> pcm16) => _client!.sendAudioChunk(pcm16);
-  void sendAudioStreamEnd() => _client!.sendAudioStreamEnd();
+  @override
+  void hear(Uint8List sound) => _client!.sendAudioChunk(sound);
 
+  @override
   Future<void> close() async {
-    await _client?.close();
+    try {
+      await _client?.close();
+    } catch (_) {}
     _mcp.close();
-    await _toolActivity.close();
+    if (!_events.isClosed) await _events.close();
   }
 }

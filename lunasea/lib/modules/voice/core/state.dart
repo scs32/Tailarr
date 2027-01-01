@@ -4,7 +4,9 @@ import 'package:flutter/widgets.dart';
 
 import 'package:lunasea/system/state.dart';
 import 'package:lunasea/system/logger.dart';
-import 'package:lunasea/modules/voice/core/voice_session.dart';
+import 'package:lunasea/modules/voice/core/find_voice.dart';
+import 'package:lunasea/modules/voice/core/gemini_voice.dart';
+import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
 import 'package:lunasea/modules/voice/core/voice_credentials.dart';
 
@@ -69,7 +71,7 @@ VoiceLifecycleAction voiceLifecycleActionFor({
   }
 }
 
-/// State for the in-app Gemini Live voice assistant.
+/// State for the in-app voice assistant, whichever [Voice] it speaks with.
 ///
 /// CREDENTIALS ARE FETCHED AT RUNTIME — nothing secret is compiled into the
 /// build. On voice-session start the app asks the Tailarr controller (through
@@ -84,9 +86,14 @@ VoiceLifecycleAction voiceLifecycleActionFor({
 /// local dev/harness run against a raw key. The DEFAULT (shipping) path never
 /// touches them and never carries a baked secret.
 class VoiceAssistantState extends LunaModuleState {
-  VoiceAssistantState() {
+  VoiceAssistantState({this.find = findVoice, this.sound = VoiceAudioIO.new}) {
     reset();
   }
+
+  /// Where the voice comes from, and its microphone and speaker. Tests put
+  /// their own in.
+  final Future<FoundVoice> Function({String? toolsToken}) find;
+  final VoiceAudioIO Function({int hears, int speaks}) sound;
 
   /// Opt-in flag for the dev raw-key path. False in every normal/TestFlight
   /// build, so the compiler tree-shakes the defines out of the default flow.
@@ -129,10 +136,6 @@ class VoiceAssistantState extends LunaModuleState {
       _devMcpUrl.isNotEmpty &&
       _devMcpToken.isNotEmpty;
 
-  /// Injectable credential fetch — the live broker by default; tests replace it
-  /// with a stub. Returns the runtime-fetched, non-baked voice credentials.
-  Future<VoiceCredentialResult> Function()? credentialFetcher;
-
   /// The caller's MCP bearer, cached for the app-process lifetime so a reconnect
   /// doesn't mint a fresh 30-day token each time. Not persisted — a cold launch
   /// re-mints (cheap, and keeps nothing secret on disk).
@@ -143,10 +146,14 @@ class VoiceAssistantState extends LunaModuleState {
   VoiceUnavailableReason? _unavailableReason;
   VoiceUnavailableReason? get unavailableReason => _unavailableReason;
 
-  VoiceSession? _session;
+  Voice? _session;
   VoiceAudioIO? _audio;
   final List<VoiceMessage> messages = [];
-  final List<StreamSubscription> _subs = [];
+  StreamSubscription<VoiceEvent>? _listening;
+
+  /// Counts up when the state starts anew, so a connection that was still
+  /// being made then is thrown away.
+  int _life = 0;
 
   VoiceConnectionStatus _status = VoiceConnectionStatus.idle;
   VoiceConnectionStatus get status => _status;
@@ -261,10 +268,9 @@ class VoiceAssistantState extends LunaModuleState {
   void reset() {
     _detachLifecycleObserver();
     _suspendedWhileActive = false;
-    for (final s in _subs) {
-      s.cancel();
-    }
-    _subs.clear();
+    _life += 1;
+    _listening?.cancel();
+    _listening = null;
     _audio?.dispose();
     _audio = null;
     _session?.close();
@@ -276,6 +282,8 @@ class VoiceAssistantState extends LunaModuleState {
     _activity = VoiceActivity.idle;
     _exposedTools = const [];
     _unavailableReason = null;
+    // It belongs to the profile that was there before.
+    _cachedMcpToken = null;
     notifyListeners();
   }
 
@@ -355,10 +363,8 @@ class VoiceAssistantState extends LunaModuleState {
   /// Close the Live session and leave `ready`, so nothing can claim the lane is
   /// usable over a dead socket. [message] is shown in the transcript.
   Future<void> _dropSession(String message) async {
-    for (final s in _subs) {
-      await s.cancel();
-    }
-    _subs.clear();
+    await _listening?.cancel();
+    _listening = null;
     final session = _session;
     _session = null;
     _turnInProgress = false;
@@ -385,173 +391,174 @@ class VoiceAssistantState extends LunaModuleState {
       return;
     }
 
+    final life = _life;
     _status = VoiceConnectionStatus.connecting;
     _unavailableReason = null;
     _addSystem('Connecting to Gemini Live and the Tailarr MCP…');
     notifyListeners();
 
-    final VoiceSession session;
+    final Voice session;
     if (_devConfigured) {
       // DEV-ONLY raw-key path (VOICE_DEV_DIRECT_KEYS=true). Never taken by a
       // shipping build — no secret is compiled in on the default path.
-      session = VoiceSession(
+      session = GeminiVoice(
         apiKey: _devGeminiApiKey,
         mcpUrl: _devMcpUrl,
         mcpToken: _devMcpToken,
         model: _devModel,
       );
     } else {
-      // DEFAULT path: fetch runtime credentials (ephemeral Gemini token + MCP
-      // bearer) from the server, gated on the person's AI badge.
-      final fetch = credentialFetcher ??
-          () => VoiceCredentialBroker.resolve(cachedMcpToken: _cachedMcpToken);
-      final result = await fetch();
-      if (!result.ok) {
-        _unavailableReason = result.reason;
+      // DEFAULT path: the server names the voice and hands out short-lived
+      // credentials for it, gated on the person's AI badge.
+      final found = await find(toolsToken: _cachedMcpToken);
+      final voice = found.voice;
+      if (life != _life) return;
+      if (voice == null) {
+        _unavailableReason = found.reason;
         _status = VoiceConnectionStatus.error;
         // Drop the "Connecting…" line so the transcript shows only the reason.
         messages.removeWhere((m) =>
             m.role == VoiceRole.system &&
             m.text == 'Connecting to Gemini Live and the Tailarr MCP…');
-        _addSystem(result.message, isError: true);
+        _addSystem(found.message, isError: true);
         notifyListeners();
         return;
       }
-      final creds = result.credentials!;
-      _cachedMcpToken = creds.mcpToken;
-      session = VoiceSession(
-        apiKey: '',
-        ephemeralToken: creds.ephemeralToken,
-        mcpUrl: creds.mcpUrl,
-        mcpToken: creds.mcpToken,
-        model: creds.model.isNotEmpty ? creds.model : kDefaultLiveModel,
-      );
+      _cachedMcpToken = found.toolsToken;
+      session = voice;
     }
 
     try {
-      final whoami = await session.start();
+      await session.open();
+      if (life != _life) {
+        await session.close();
+        return;
+      }
+      _listening = session.events.listen(_on);
       _session = session;
-      _exposedTools = session.exposedTools;
-      _wire(session);
       _status = VoiceConnectionStatus.ready;
-      _addSystem('Connected as: $whoami');
-      _addSystem('Tools available: ${_exposedTools.join(', ')}');
+      if (session is GeminiVoice) {
+        _exposedTools = session.exposedTools;
+        _addSystem('Connected as: ${session.whoami}');
+        _addSystem('Tools available: ${_exposedTools.join(', ')}');
+      }
     } catch (e, st) {
       LunaLogger().error('Voice session failed to start', e, st);
+      await session.close();
+      if (life != _life) return;
       _status = VoiceConnectionStatus.error;
       _addSystem('Failed to connect: $e', isError: true);
-      await session.close();
     }
     notifyListeners();
   }
 
-  void _wire(VoiceSession session) {
-    _subs.add(session.toolActivity.listen((a) {
-      final label = a.result == null
-          ? 'calling ${a.name}(${a.args})…'
-          : '${a.name}(${a.args}) → ${a.result}';
-      // Update the last matching in-progress tool line, else append.
-      final idx = messages.lastIndexWhere(
-        (m) => m.role == VoiceRole.tool && m.text.startsWith('calling ${a.name}('),
-      );
-      if (a.result != null && idx >= 0) {
-        messages[idx].text = label;
-        messages[idx].isError = a.isError;
-      } else {
-        messages.add(VoiceMessage(VoiceRole.tool, label, isError: a.isError));
-      }
-      // A tool call in-flight during a voice turn = the model is "thinking".
-      if (a.result == null) _toolCalls += 1;
-      if (_voiceActive && a.result == null) _setActivity(VoiceActivity.thinking);
-      notifyListeners();
-    }));
-
-    _subs.add(session.outputTranscript.listen((fragment) {
-      _appendAssistant(fragment);
-      notifyListeners();
-    }));
-
-    // The user's own speech, transcribed, so the voice lane reads as a normal
-    // back-and-forth instead of a one-sided transcript.
-    //
-    // ⚠️ This stream can legitimately be EMPTY: the shipping path uses the
-    // constrained endpoint, which honours the setup BAKED INTO THE TOKEN and
-    // ignores this client's setup frame — and the server does not yet bake
-    // `inputAudioTranscription`. An empty stream must simply mean an empty
-    // transcript. Nothing here fakes data or "fixes" the silence client-side.
-    //
-    // ⚠️ NEVER log the text: it is the user's speech. The COUNT is a diagnostic
-    // (characters arriving while the model is speaking is direct evidence the
-    // mic is hearing the loudspeaker); the text is not.
-    _subs.add(session.inputTranscript.listen((fragment) {
-      if (_activity == VoiceActivity.speaking) {
-        inputTranscriptCharsWhileSpeaking += fragment.length;
-      }
-      _appendUser(fragment);
-      notifyListeners();
-    }));
-
-    _subs.add(session.turnComplete.listen((_) {
-      _turnInProgress = false;
-      _turnCompletes += 1;
-      // The reply boundary: emit the aggregate lines and close the window.
-      _emitReplyTelemetry();
-      // A turn boundary always clears any barge-in suppression window, so a
-      // fresh reply can never be silenced by a stale one.
-      _audio?.resumePlayback();
-      // Model finished speaking: back to listening if the mic is live, else idle.
-      if (_voiceActive) _setActivity(VoiceActivity.listening);
-      notifyListeners();
-    }));
-
-    // --- Voice lane: play Gemini's audio + honour barge-in ---
-    _subs.add(session.audio.listen((chunk) {
-      if (!_voiceActive) return;
-      _beginReply();
-      _audio?.feedPlayback(chunk);
-      _setActivity(VoiceActivity.speaking);
-    }));
-
-    _subs.add(session.interrupted.listen((_) {
-      _interruptedEvents += 1;
-      if (!_voiceActive) return;
-      // User spoke over the model — stop feeding the abandoned turn and resume
-      // listening. This deliberately does NOT tear down the native player
-      // engine any more; that teardown is what crashed build 48 and what
-      // produced the every-couple-of-seconds stutter. See voice_audio_io.dart.
-      _audio?.flushPlayback(cause: VoiceFlushCause.bargeIn);
-      _setActivity(VoiceActivity.listening);
-    }));
-
-    _subs.add(session.errors.listen((e) {
-      _liveErrors += 1;
-      _addSystem('Live error: $e', isError: true);
-      _turnInProgress = false;
-      notifyListeners();
-    }));
-
-    // An unexpected socket close MUST leave `ready`. Otherwise
-    // `ensureConnected()` early-returns forever, the orb keeps rendering a live
-    // session, and every mic chunk calls `ws.add` on a closed socket.
-    _subs.add(session.closed.listen((detail) {
-      LunaLogger().warning(
-        'voice/live: socket closed after setup ($detail)',
-        'VoiceAssistantState',
-        '_wire',
-      );
-      _enqueueVoiceOp(() async {
-        // `finally` for the same reason as the lifecycle path above: the socket
-        // is ALREADY dead here, so a throwing teardown must not be what decides
-        // whether the UI finds out.
-        try {
-          await _stopVoice();
-        } finally {
-          await _dropSession(
-            'The assistant connection dropped. Tap the mic to reconnect.',
-          );
+  void _on(VoiceEvent event) {
+    switch (event) {
+      case VoiceTool():
+        _onTool(event);
+      case VoiceSays(:final text):
+        _appendAssistant(text);
+        notifyListeners();
+      // The user's own speech, transcribed, so the voice lane reads as a normal
+      // back-and-forth instead of a one-sided transcript.
+      //
+      // ⚠️ It can legitimately never come: with Gemini the shipping path uses
+      // the constrained endpoint, which honours the setup BAKED INTO THE TOKEN
+      // and ignores this client's setup frame — and the server does not yet bake
+      // `inputAudioTranscription`. Then the transcript simply has no such lines.
+      // Nothing here fakes data or "fixes" the silence client-side.
+      //
+      // ⚠️ NEVER log the text: it is the user's speech. The COUNT is a
+      // diagnostic (characters arriving while the model is speaking is direct
+      // evidence the mic is hearing the loudspeaker); the text is not.
+      case VoiceHeard(:final text):
+        if (_activity == VoiceActivity.speaking) {
+          inputTranscriptCharsWhileSpeaking += text.length;
         }
-      });
-    }));
+        _appendUser(text);
+        notifyListeners();
+      case VoiceDone():
+        _turnInProgress = false;
+        _turnCompletes += 1;
+        // The reply boundary: emit the aggregate lines and close the window.
+        _emitReplyTelemetry();
+        // A turn boundary always clears any barge-in suppression window, so a
+        // fresh reply can never be silenced by a stale one.
+        _audio?.resumePlayback();
+        // Model finished speaking: back to listening if the mic is live, else
+        // idle.
+        if (_voiceActive) _setActivity(VoiceActivity.listening);
+        notifyListeners();
+      // --- Voice lane: play the voice's audio + honour barge-in ---
+      case VoiceSound(:final sound):
+        if (!_voiceActive) return;
+        _beginReply();
+        _audio?.feedPlayback(sound);
+        _setActivity(VoiceActivity.speaking);
+      case VoiceInterrupted():
+        _interruptedEvents += 1;
+        if (!_voiceActive) return;
+        // User spoke over the model — stop feeding the abandoned turn and
+        // resume listening. This deliberately does NOT tear down the native
+        // player engine any more; that teardown is what crashed build 48 and
+        // what produced the every-couple-of-seconds stutter. See
+        // voice_audio_io.dart.
+        _audio?.flushPlayback(cause: VoiceFlushCause.bargeIn);
+        _setActivity(VoiceActivity.listening);
+      case VoiceTrouble(:final error):
+        _liveErrors += 1;
+        _addSystem('Live error: $error', isError: true);
+        _turnInProgress = false;
+        notifyListeners();
+      case VoiceClosed(:final why):
+        _onClosed(why);
+    }
+  }
+
+  void _onTool(VoiceTool a) {
+    final label = a.result == null
+        ? 'calling ${a.name}(${a.args})…'
+        : '${a.name}(${a.args}) → ${a.result}';
+    // Update the last matching in-progress tool line, else append.
+    final idx = messages.lastIndexWhere(
+      (m) =>
+          m.role == VoiceRole.tool && m.text.startsWith('calling ${a.name}('),
+    );
+    if (a.result != null && idx >= 0) {
+      messages[idx].text = label;
+      messages[idx].isError = a.isError;
+    } else {
+      messages.add(VoiceMessage(VoiceRole.tool, label, isError: a.isError));
+    }
+    // A tool call in-flight during a voice turn = the model is "thinking".
+    if (a.result == null) _toolCalls += 1;
+    if (_voiceActive && a.result == null) {
+      _setActivity(VoiceActivity.thinking);
+    }
+    notifyListeners();
+  }
+
+  /// An unexpected close MUST leave `ready`. Otherwise `ensureConnected()`
+  /// early-returns forever, the orb keeps rendering a live session, and every
+  /// mic chunk goes to a closed line.
+  void _onClosed(String why) {
+    LunaLogger().warning(
+      'voice/live: socket closed after setup ($why)',
+      'VoiceAssistantState',
+      '_wire',
+    );
+    _enqueueVoiceOp(() async {
+      // `finally` for the same reason as the lifecycle path above: the socket
+      // is ALREADY dead here, so a throwing teardown must not be what decides
+      // whether the UI finds out.
+      try {
+        await _stopVoice();
+      } finally {
+        await _dropSession(
+          'The assistant connection dropped. Tap the mic to reconnect.',
+        );
+      }
+    });
   }
 
   /// Enter the live-voice lane: open the mic + speaker and stream to Gemini.
@@ -564,7 +571,7 @@ class VoiceAssistantState extends LunaModuleState {
     await ensureConnected();
     if (_status != VoiceConnectionStatus.ready) return;
 
-    final audio = VoiceAudioIO();
+    final audio = sound(hears: _session!.hears, speaks: _session!.speaks);
     if (!playbackOnly) {
       final granted = await audio.ensureMicPermission();
       if (!granted) {
@@ -587,7 +594,7 @@ class VoiceAssistantState extends LunaModuleState {
       // mic (dead socket, lifecycle teardown) and a null-check throwing out of
       // a stream callback is not a recoverable place to find that out.
       if (!playbackOnly) {
-        await audio.captureInto((pcm) => _session?.sendAudioChunk(pcm));
+        await audio.captureInto((pcm) => _session?.hear(pcm));
       }
       _audio = audio;
       _voiceActive = true;
@@ -658,7 +665,7 @@ class VoiceAssistantState extends LunaModuleState {
     messages.add(VoiceMessage(VoiceRole.assistant, ''));
     _turnInProgress = true;
     notifyListeners();
-    _session?.sendUserText(trimmed);
+    _session?.write(trimmed);
   }
 
   void _appendAssistant(String fragment) {

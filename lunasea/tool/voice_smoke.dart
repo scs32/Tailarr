@@ -1,10 +1,10 @@
 /// Standalone proof harness for the in-app voice loop.
 ///
-/// Exercises the EXACT shipped Dart classes (VoiceSession -> GeminiLiveClient +
+/// Exercises the EXACT shipped Dart classes (GeminiVoice -> GeminiLiveClient +
 /// TailarrMcp) against the real Gemini Live API and the real Tailarr MCP funnel,
 /// with no Flutter/iOS in the loop. This proves the core in-app networking code
 /// end-to-end; the Flutter screen is a thin ChangeNotifier over the same
-/// VoiceSession.
+/// GeminiVoice.
 ///
 /// Secrets come from the environment (never committed / never hardcoded):
 ///   GEMINI_API_KEY   AI Studio key (Phase 1 only; Phase 2 uses an ephemeral token)
@@ -18,7 +18,8 @@ library;
 
 import 'dart:io';
 
-import 'package:lunasea/modules/voice/core/voice_session.dart';
+import 'package:lunasea/modules/voice/core/gemini_voice.dart';
+import 'package:lunasea/modules/voice/core/voice.dart';
 
 Future<void> main(List<String> args) async {
   final env = Platform.environment;
@@ -36,14 +37,15 @@ Future<void> main(List<String> args) async {
       ? args
       : ['How is the server doing?', 'Do I have Dune?'];
 
-  final session = VoiceSession(
+  final session = GeminiVoice(
     apiKey: apiKey,
     mcpUrl: mcpUrl,
     mcpToken: mcpToken,
     model: model,
   );
 
-  session.toolActivity.listen((a) {
+  session.events.listen((a) {
+    if (a is! VoiceTool) return;
     if (a.result == null) {
       stdout.writeln('  [tool-call] ${a.name}(${a.args})');
     } else {
@@ -52,8 +54,8 @@ Future<void> main(List<String> args) async {
   });
 
   stdout.writeln('[connecting] model=$model');
-  final whoami = await session.start();
-  stdout.writeln('[mcp] connected as: $whoami');
+  await session.open();
+  stdout.writeln('[mcp] connected as: ${session.whoami}');
   stdout.writeln('[gemini] exposing ${session.exposedTools.length} read-only '
       'tools: ${session.exposedTools.join(', ')}');
 

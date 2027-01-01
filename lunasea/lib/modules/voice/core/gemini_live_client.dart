@@ -68,6 +68,10 @@ class LiveFunctionResponse {
 typedef ToolCallHandler = Future<List<LiveFunctionResponse>> Function(
     List<LiveFunctionCall> calls);
 
+/// TEST-ONLY seam: how the socket is opened. ⚠️ `WebSocket.connect` doesn't ask
+/// `HttpOverrides`, so without this a test would reach Google.
+Future<WebSocket> Function(String url) openGeminiSocket = WebSocket.connect;
+
 class GeminiLiveClient {
   GeminiLiveClient({
     required this.apiKey,
@@ -198,7 +202,7 @@ class GeminiLiveClient {
   }
 
   Future<void> _connectOnce(Duration timeout) async {
-    final ws = await WebSocket.connect(_uri.toString()).timeout(timeout);
+    final ws = await openGeminiSocket(_uri.toString()).timeout(timeout);
     _ws = ws;
     ws.listen(_onFrame, onError: _errors.add, onDone: _onDone, cancelOnError: false);
     _send({'setup': buildSetupPayload()});

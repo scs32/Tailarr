@@ -84,7 +84,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 
 import 'package:lunasea/modules/voice/core/voice_audio_probe.dart';
-import 'package:lunasea/modules/voice/core/voice_session.dart'
+import 'package:lunasea/modules/voice/core/gemini_live_client.dart'
     show kMicSampleRate, kOutputSampleRate;
 import 'package:lunasea/system/logger.dart';
 
@@ -105,6 +105,13 @@ class VoiceAudioUnavailable implements Exception {
 enum VoiceFlushCause { bargeIn, liveError, interruption, becomingNoisy, teardown }
 
 class VoiceAudioIO {
+  VoiceAudioIO({this.hears = kMicSampleRate, this.speaks = kOutputSampleRate});
+
+  /// Samples a second from the microphone, and to the speaker. They are the
+  /// voice's (see `Voice`).
+  final int hears;
+  final int speaks;
+
   // `late final`, not `final`: `AudioRecorder()`'s constructor immediately calls
   // into the platform channel (`_platform.create(...)`, unawaited), so an eager
   // field would make merely CONSTRUCTING this class throw an unhandled
@@ -153,9 +160,9 @@ class VoiceAudioIO {
   /// Emitted once per voice session, not per reply.
   bool _sessionLineEmitted = false;
 
-  /// Milliseconds of audio implied by [_bytes]: 24kHz, mono, 16-bit = 48
+  /// Milliseconds of audio implied by [_bytes]. At 24kHz, mono, 16-bit = 48
   /// bytes per millisecond.
-  int get _audioMs => _bytes ~/ (kOutputSampleRate * 2 ~/ 1000);
+  int get _audioMs => _bytes ~/ (speaks * 2 ~/ 1000);
 
   /// Start a fresh per-reply accounting window.
   void beginReply() {
@@ -209,8 +216,8 @@ class VoiceAudioIO {
     if (probe == null) return null;
     _sessionLineEmitted = true;
     return 'voice/session: ${probe.describe()} '
-        'playerRate=$kOutputSampleRate bufferSize=8192 '
-        'micRate=$kMicSampleRate echoCancel=${micConfig.echoCancel} '
+        'playerRate=$speaks bufferSize=8192 '
+        'micRate=$hears echoCancel=${micConfig.echoCancel} '
         'autoGain=${micConfig.autoGain}';
   }
 
@@ -284,7 +291,7 @@ class VoiceAudioIO {
       codec: Codec.pcm16,
       interleaved: true,
       numChannels: 1,
-      sampleRate: kOutputSampleRate,
+      sampleRate: speaks,
       bufferSize: 8192,
     );
     playerStarts += 1;
@@ -382,9 +389,12 @@ class VoiceAudioIO {
   /// The mic configuration, hoisted to a named constant so the two flags that
   /// are load-bearing and invisible (`echoCancel`, `audioInterruption`) can be
   /// asserted by a unit test instead of merely being written down once.
-  static const RecordConfig micConfig = RecordConfig(
+  static final RecordConfig micConfig = micConfigAt(kMicSampleRate);
+
+  /// The same at another rate. Everything else is the same for every voice.
+  static RecordConfig micConfigAt(int hears) => RecordConfig(
       encoder: AudioEncoder.pcm16bits,
-      sampleRate: kMicSampleRate,
+      sampleRate: hears,
       numChannels: 1,
       // ⚠️ REQUIRED for acoustic echo cancellation. `record_ios` calls
       // `inputNode.setVoiceProcessingEnabled(config.echoCancel)` on every
@@ -404,14 +414,14 @@ class VoiceAudioIO {
       audioInterruption: AudioInterruptionMode.pauseResume,
       // Keep record from re-managing the session (we own it via audio_session).
       // ignore: deprecated_member_use
-      iosConfig: IosRecordConfig(manageAudioSession: false),
-      androidConfig: AndroidRecordConfig(useLegacy: false));
+      iosConfig: const IosRecordConfig(manageAudioSession: false),
+      androidConfig: const AndroidRecordConfig(useLegacy: false));
 
-  /// Start mic capture. Emits 16kHz mono s16le PCM chunks. `manageAudioSession`
+  /// Start mic capture. Emits mono s16le PCM chunks at [hears]. `manageAudioSession`
   /// is OFF so `record` uses our shared session and never touches the category.
   Future<Stream<Uint8List>> startCapture() async {
     await configureSession();
-    return _recorder.startStream(micConfig);
+    return _recorder.startStream(micConfigAt(hears));
   }
 
   /// Convenience: pipe mic PCM straight into a sink (e.g. session.sendAudioChunk).
