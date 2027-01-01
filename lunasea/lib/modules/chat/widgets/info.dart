@@ -474,9 +474,15 @@ class _ChatInfoViewState extends State<ChatInfoView>
 
   Widget _row(ChatState state, ChatInfoRow row, {required bool pale}) {
     final large = _large(context);
+    final tone = row.tone;
     final value = row.value == null
         ? null
-        : Text(row.value!, style: _bold.copyWith(color: _colourOf(row.tone)));
+        : Text(
+            row.value!,
+            style: _bold.copyWith(
+              color: tone == null ? null : _colourOf(tone),
+            ),
+          );
     final line = MergeSemantics(
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44.0),
@@ -498,7 +504,11 @@ class _ChatInfoViewState extends State<ChatInfoView>
                     if (row.percent != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 5.0),
-                        child: _Bar(row.percent!, row.tone, height: 4.0),
+                        child: _Bar(
+                          row.percent!,
+                          tone ?? ChatTone.go,
+                          height: 4.0,
+                        ),
                       ),
                   ],
                 ),
@@ -516,6 +526,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
       ),
     );
     final ask = row.ask;
+    final below = _actions(state, row.buttons, row, pale: pale);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -532,7 +543,14 @@ class _ChatInfoViewState extends State<ChatInfoView>
               ),
             ),
           ),
-        ..._actions(state, row.buttons, row, pale: pale),
+        if (below.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: _gap),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: below,
+            ),
+          ),
       ],
     );
   }
@@ -563,7 +581,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
       if (!pale && !_card.isDoing(row)) ...[
         for (final one in options.values) _options(one, row),
         if (left.isNotEmpty)
-          _Buttons([
+          _Buttons(top: row == null ? _gap : 2.0, [
             for (final one in left)
               ChatInfoPress(
                 one.text,
@@ -800,11 +818,11 @@ class _Part extends StatelessWidget {
               )
             : Row(
                 children: [
-                  Expanded(flex: 5, child: name),
+                  Expanded(flex: 4, child: name),
                   const SizedBox(width: _half),
                   Expanded(flex: 8, child: bar),
                   const SizedBox(width: _half),
-                  Expanded(flex: 5, child: text),
+                  Expanded(flex: 4, child: text),
                 ],
               ),
       ),
@@ -815,16 +833,17 @@ class _Part extends StatelessWidget {
 /// Buttons beside each other, all of one width, or one below the other when
 /// their words need the room.
 class _Buttons extends StatelessWidget {
-  const _Buttons(this.all);
+  const _Buttons(this.all, {this.top = _gap});
 
   final List<ChatInfoPress> all;
+  final double top;
 
   @override
   Widget build(BuildContext context) {
     final short = all.every((one) => one.text.length <= 11);
     final many = _large(context) ? 1 : (short ? 3 : 2);
     return Padding(
-      padding: const EdgeInsets.only(top: _gap),
+      padding: EdgeInsets.only(top: top),
       child: Column(
         children: [
           for (var i = 0; i < all.length; i += many)
@@ -906,10 +925,25 @@ class ChatInfoPress extends StatelessWidget {
                   child: Center(
                     widthFactor: 1.0,
                     heightFactor: 1.0,
-                    child: Text(
-                      on ? '✓ $text' : text,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          if (on)
+                            const WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: Padding(
+                                padding: EdgeInsets.only(right: 4.0),
+                                child: Icon(
+                                  Icons.check_rounded,
+                                  size: LunaUI.FONT_SIZE_H1,
+                                  color: LunaColours.secondary,
+                                ),
+                              ),
+                            ),
+                          TextSpan(text: text),
+                        ],
+                      ),
                       textAlign: TextAlign.center,
-                      semanticsLabel: text,
                       style: _bold.copyWith(
                         color: on ? LunaColours.secondary : null,
                       ),

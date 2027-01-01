@@ -205,7 +205,7 @@ class ChatInfoRow {
         poster = _address(json['poster']),
         icon = _text(json['icon']),
         percent = _percent(json['percent']),
-        tone = ChatTone.of(json['tone']),
+        tone = json['tone'] == null ? null : ChatTone.of(json['tone']),
         value = _text(json['value']),
         ask = _text(json['ask']),
         buttons = ChatInfo._buttonsIn(json['buttons']);
@@ -215,7 +215,9 @@ class ChatInfoRow {
   final String? poster;
   final String? icon;
   final double? percent;
-  final ChatTone tone;
+
+  /// Null: [value] is only a fact, such as a day.
+  final ChatTone? tone;
   final String? value;
 
   /// A tap on the line says this as the person's next message.

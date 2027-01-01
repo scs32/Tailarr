@@ -38,7 +38,9 @@ Map<String, dynamic> tapOf(String id, {bool yes = true}) =>
 final pale = find.byWidgetPredicate(
   (one) => one is AnimatedOpacity && one.opacity == 0.4,
 );
-Finder press(String text) => find.widgetWithText(ChatInfoPress, text);
+Finder press(String text) => find.byWidgetPredicate(
+      (one) => one is ChatInfoPress && one.text == text,
+    );
 bool isOff(WidgetTester tester, String text) =>
     tester.widget<ChatInfoPress>(press(text)).onTap == null;
 
@@ -263,6 +265,28 @@ void main() {
       talks.last.end('a3');
     });
 
+    check('is read out with what it does and whether it can', (tester) async {
+      final reader = tester.ensureSemantics();
+      await shows(
+        tester,
+        card({
+          'rows': [
+            {'title': 'Sintel', 'sub': '2010', 'value': 'Here', 'ask': 'Sintel?'},
+          ],
+          'buttons': [
+            {'text': 'More like this', 'ask': 'What is like Charge?'},
+          ],
+        }),
+      );
+      for (final label in ['More like this', 'Sintel\n2010\nHere']) {
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(label)),
+          isSemantics(isButton: true, isEnabled: true, hasTapAction: true),
+        );
+      }
+      reader.dispose();
+    });
+
     check('can bring a question, and that changes nothing', (tester) async {
       final ask = {
         'tool': 'preview_request',
@@ -441,7 +465,15 @@ void main() {
           ],
         }),
       );
-      expect(press('✓ HD'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (one) => one is ChatInfoPress && one.text == 'HD',
+          ),
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
       await tapOn(tester, press('Ultra-HD'));
       await tapOn(tester, press('Approve'));
       expect(talks.last.body, {
