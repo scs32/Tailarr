@@ -24,6 +24,8 @@ class IO {
 
   static Future<int?> getTailscalePort() async => null;
 
+  static Future<bool> isTailscaleOfThisProfile() async => true;
+
   static Future<void> syncTailscaleToProfile() async {}
 
   static Future<void> forgetTailscaleNode(String identity) async {}

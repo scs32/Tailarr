@@ -42,6 +42,20 @@ class IO implements LunaNetwork {
   /// for the status screen. Null when the backend doesn't support status.
   static Future<TailscaleStatus?> tailscaleStatus() => _embed.status();
 
+  /// Does the node run as the active profile, and not as the one before? True
+  /// as well where no node of our own is needed.
+  static Future<bool> isTailscaleOfThisProfile() async {
+    final profile = LunaProfile.current;
+    if (!_embed.isSupported || !profile.tailscaleEnabled) return true;
+    final identity = profile.tailscaleIdentity;
+    try {
+      return await _embed.activeIdentity() ==
+          (identity.isEmpty ? 'default' : identity);
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<int?> getTailscalePort() async => _embed.proxyPort;
 
   static bool get isTailscaleSupported => _embed.isSupported;

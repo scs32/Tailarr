@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:lunasea/database/models/profile.dart';
 import 'package:lunasea/database/box.dart';
 import 'package:lunasea/database/tables/lunasea.dart';
+import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/system/state.dart';
 // ignore: always_use_package_imports
@@ -177,10 +178,11 @@ class LunaProfileTools {
     // WITHOUT a real profile switch's node/stream churn — it is the same
     // profile (same identity), only its key changed.
     await LunaBox.profiles.update(target, LunaProfile.clone(profile));
+    // While both names are there, so that they always belong to one of them.
+    await ChatStore.move(chats, ChatStore.ownerOf(target));
     final wasActive = LunaSeaDatabase.ENABLED_PROFILE.read() == current;
     if (wasActive) LunaSeaDatabase.ENABLED_PROFILE.update(target);
     await LunaBox.profiles.delete(current);
-    await ChatStore.move(chats, ChatStore.ownerOf(target));
 
     // Per-profile notification state is keyed by name — migrate it so the
     // rename doesn't orphan the subscription, inbox, or push registration.
@@ -209,6 +211,20 @@ class LunaProfileTools {
     } catch (error, stack) {
       LunaLogger().error('Leftover default cleanup failed', error, stack);
     }
+  }
+
+  /// Each profile owns one node identity, generated exactly once.
+  static Future<void> giveIdentity(String name) async {
+    final profile = LunaBox.profiles.read(name);
+    if (profile == null || profile.tailscaleIdentity.isNotEmpty) return;
+    final chats = ChatStore.ownerOf(name);
+    profile.tailscaleIdentity = generateTailscaleIdentity(name);
+    // ⚠️ Together with the identity, before the first wait. And the one on the
+    // page still has its old owner, so it's read anew before it can be saved.
+    final moved = ChatStore.move(chats, ChatStore.ownerOf(name));
+    LunaRouter.navigator.currentContext?.read<ChatState>().reset();
+    await profile.save();
+    await moved;
   }
 
   /// A never-configured profile: no server, no Tailscale, no module enabled,

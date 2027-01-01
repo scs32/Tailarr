@@ -89,7 +89,7 @@ class ChatState extends LunaModuleState {
         : ChatThere.values.asNameMap()[ChatStore.known(ChatStore.owner)] ??
             ChatThere.unknown;
     final last = earlier.firstOrNull;
-    _others = last != null;
+    _others = last != null || lost.isNotEmpty;
     final goesOn =
         last != null && clock.now().difference(last.changed) < _goesOn;
     _current = goesOn ? last : null;
@@ -140,13 +140,13 @@ class ChatState extends LunaModuleState {
 
   // ---- is it there?
 
-  bool _looking = false;
+  String? _lookingFor;
 
   /// Ask the server whether it has a conversation. Costs nothing.
   Future<void> look() async {
-    if (_looking || DemoMode.active) return;
-    _looking = true;
     final owner = ChatStore.owner;
+    if (_lookingFor == owner || DemoMode.active) return;
+    _lookingFor = owner;
     try {
       final no = await (await _client()).look();
       // ⚠️ With an open line the page stays: it must be seen, and closed.
@@ -155,7 +155,7 @@ class ChatState extends LunaModuleState {
     } catch (_) {
       // No answer: what was known stays true.
     } finally {
-      _looking = false;
+      if (_lookingFor == owner) _lookingFor = null;
     }
   }
 
@@ -196,14 +196,18 @@ class ChatState extends LunaModuleState {
   Future<void> delete(Conversation one) async {
     if (one.id == current.id) startNew();
     await ChatStore.delete(one);
-    _others = earlier.isNotEmpty;
+    _others = earlier.isNotEmpty || lost.isNotEmpty;
     notifyListeners();
   }
 
-  Future<void> deleteAll() async {
-    startNew();
-    await ChatStore.deleteAll(ChatStore.owner);
-    _others = false;
+  /// Those of a profile that is gone.
+  List<String> get lost => ChatStore.lost;
+
+  /// What somebody was asked about: [own] ones, and those of [lost].
+  Future<void> deleteThese(List<Conversation> own, List<String> lost) async {
+    if (own.any((one) => one.id == current.id)) startNew();
+    await ChatStore.deleteThese(own, lost);
+    _others = earlier.isNotEmpty || this.lost.isNotEmpty;
     notifyListeners();
   }
 
