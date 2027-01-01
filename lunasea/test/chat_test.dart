@@ -1069,6 +1069,21 @@ void main() {
       expect(state(tester).earlier.single.title, 'From before');
     }
 
+    check('stay when the app starts without any profile', (tester) async {
+      await write(tester, 'From before');
+      talks.last.end('a1');
+      await settle(tester);
+      await tester.runAsync(() async {
+        await LunaBox.profiles.clear();
+        await LunaDatabase().open();
+      });
+      expect(LunaProfile.list, [LunaProfile.DEFAULT_PROFILE]);
+      expect(ChatStore.lost, hasLength(1));
+      // "Clear Configuration" still takes everything.
+      await tester.runAsync(LunaDatabase().bootstrap);
+      expect(ChatStore.lost, isEmpty);
+    });
+
     check('stay with a profile that gets its name at the start',
         (tester) async {
       await fromAnOlderVersion(tester);
@@ -1352,6 +1367,39 @@ void main() {
       LunaRouter.router.pop();
       await settle(tester, const Duration(seconds: 1));
       expect(LunaProfile.current.serverOwned, isTrue);
+    });
+
+    check('says before leaving that the conversations go, if there are any',
+        (tester) async {
+      Future<void> ask() async {
+        await tester.tap(find.byTooltip('More'));
+        await settle(tester, const Duration(seconds: 1));
+        await tester.tap(find.text('Leave Server'));
+        await settle(tester, const Duration(seconds: 1));
+        expect(says('You can rejoin later'), findsOneWidget);
+      }
+
+      // Only another profile has one.
+      LunaSeaDatabase.ENABLED_PROFILE.update('Cabin');
+      state(tester).reset();
+      await write(tester, 'In the cabin');
+      talks.last.end('a1');
+      await settle(tester);
+      LunaSeaDatabase.ENABLED_PROFILE.update('Home');
+      state(tester).reset();
+      await switchOn(tester);
+      const sentence = 'Your conversations with it will be deleted from this '
+          'phone.';
+      await ask();
+      expect(says(sentence), findsNothing);
+      LunaRouter.router.pop();
+      await settle(tester, const Duration(seconds: 1));
+
+      await write(tester, 'Hello');
+      talks.last.end('a1');
+      await settle(tester);
+      await ask();
+      expect(says(sentence), findsOneWidget);
     });
 
     check('locks nobody in whose profile isn’t the server’s', (tester) async {
