@@ -329,6 +329,10 @@ class GatewayAiSession {
   /// Where to drive the Tailarr MCP tools (tailnet plane). May be empty if the
   /// MCP pod isn't deployed; the caller then derives it from the tailnet suffix.
   final String mcpUrl;
+
+  /// Where the line to the server's own voice is, or empty. Then there is no
+  /// token: the server speaks to the AI itself.
+  final String line;
   final int? statusCode;
 
   const GatewayAiSession({
@@ -340,6 +344,7 @@ class GatewayAiSession {
     this.ephemeralToken = '',
     this.expiresAt = '',
     this.mcpUrl = '',
+    this.line = '',
     this.statusCode,
   });
 
@@ -380,6 +385,7 @@ class GatewayAiSession {
       ephemeralToken: token,
       expiresAt: expires,
       mcpUrl: (json['mcp_url'] as String?) ?? '',
+      line: json['voice'] == 'line' ? '${json['path'] ?? ''}' : '',
       statusCode: statusCode,
     );
   }

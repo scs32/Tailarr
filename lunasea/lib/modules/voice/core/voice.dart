@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:lunasea/api/chat/chat.dart';
+
 /// A voice: it hears the person, and it speaks.
 ///
 /// Everything around it is the same for every voice and lives in
@@ -80,6 +82,42 @@ class VoiceTrouble extends VoiceEvent {
 
 /// The line is closed, and [Voice.close] wasn't the reason.
 class VoiceClosed extends VoiceEvent {
-  const VoiceClosed(this.why);
+  const VoiceClosed(
+    this.why, {
+    this.text = '',
+    this.again = true,
+    this.broke = false,
+  });
   final String why;
+
+  /// Opening it again can help.
+  final bool again;
+
+  /// For the person, when the voice has words for it.
+  final String text;
+
+  /// The connection was gone, and nobody had closed it.
+  final bool broke;
+}
+
+/// A part of the conversation begins: a question that it understood, or a tap
+/// or a typed message that arrived. Until its [ChatEnd] every [VoiceAnswer]
+/// belongs to it.
+class VoiceAsked extends VoiceEvent {
+  const VoiceAsked(this.text, {required this.spoken});
+  final String text;
+  final bool spoken;
+}
+
+/// A piece of the written answer, as in the typed conversation.
+class VoiceAnswer extends VoiceEvent {
+  const VoiceAnswer(this.event);
+  final ChatEvent event;
+}
+
+/// Nobody speaks. The line closes after [closesIn], or null: somebody speaks
+/// again.
+class VoiceQuiet extends VoiceEvent {
+  const VoiceQuiet(this.closesIn);
+  final Duration? closesIn;
 }

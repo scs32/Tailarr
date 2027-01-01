@@ -81,7 +81,13 @@ class NtfyGatewayClient {
   /// refusal — both surface via [GatewayAiSession] flags, not exceptions. Throws
   /// only on transport errors.
   Future<GatewayAiSession> selfAiSession() async {
-    final response = await httpClient.post('self/ai/session');
+    final response = await httpClient.post(
+      'self/ai/session',
+      // What this app can do besides Gemini. Older servers don't look at it.
+      data: {
+        'voices': ['line'],
+      },
+    );
     final data = response.data;
     if (data is! Map<String, dynamic>) {
       // Pre-broker gateways answer the POST with a non-JSON 404 page.
