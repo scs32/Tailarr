@@ -79,7 +79,11 @@ class VoiceCredentialResult {
     this.credentials,
     this.reason,
     this.message = '',
+    this.line = '',
   });
+
+  /// The server speaks itself, at this path.
+  const VoiceCredentialResult.line(String path) : this._(line: path);
 
   const VoiceCredentialResult.ok(VoiceCredentials creds)
       : this._(credentials: creds);
@@ -94,6 +98,9 @@ class VoiceCredentialResult {
 
   /// A ready-to-show, user-facing explanation (prefers the server's own copy).
   final String message;
+
+  /// See [GatewayAiSession.line].
+  final String line;
 
   bool get ok => credentials != null;
 }
@@ -136,6 +143,9 @@ class VoiceCredentialBroker {
     } catch (_) {
       return const VoiceCredentialResult.fail(
           VoiceUnavailableReason.unreachable, _unreachableCopy);
+    }
+    if (session.ok && session.line.startsWith('/')) {
+      return VoiceCredentialResult.line(session.line);
     }
     if (!session.isAvailable) {
       if (session.hasNoAccess) {

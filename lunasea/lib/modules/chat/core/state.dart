@@ -26,6 +26,16 @@ enum ChatThere {
   no,
 }
 
+/// An open line to the server's voice. What is typed or tapped meanwhile goes
+/// through it, so the voice knows it, too.
+abstract interface class ChatLine {
+  void write(String text);
+  void tap(String question, {required bool yes});
+
+  /// This conversation is over, or the person stopped it.
+  void hangUp();
+}
+
 /// The one conversation that is open, and the way to the server.
 ///
 /// ⚠️ A change is never sent twice: a yes goes out once, and when its answer
@@ -47,8 +57,19 @@ class ChatState extends LunaModuleState {
   ChatTurn? _running;
   CancelToken? _cancel;
 
-  /// An answer is coming. One at a time.
-  bool get busy => _running != null;
+  ChatLine? _line;
+  bool _lineOpens = false;
+
+  /// Typed or tapped, and the line hasn't said yet that it arrived.
+  ChatTurn? _onItsWay;
+
+  /// An answer is coming, or the line is being opened. One at a time.
+  bool get busy => _running != null || _lineOpens;
+
+  /// A message can go now. On a line it ends the answer that is still coming,
+  /// as a spoken one does.
+  bool get canSay =>
+      _line == null ? !busy : !_lineOpens && _onItsWay == null;
 
   ChatThere _there = ChatThere.unknown;
   ChatThere get there => _there;
@@ -85,6 +106,11 @@ class ChatState extends LunaModuleState {
   /// Nobody listens to the answer any more.
   void _letGo() {
     _expiry?.cancel();
+    final line = _line;
+    if (line != null) {
+      lineClosed(line, ChatTurnState.stopped);
+      return line.hangUp();
+    }
     final turn = _running;
     if (turn == null) return;
     turn.breakOff(ChatTurnState.stopped);
@@ -123,7 +149,8 @@ class ChatState extends LunaModuleState {
     final owner = ChatStore.owner;
     try {
       final no = await (await _client()).look();
-      if (owner != ChatStore.owner) return;
+      // ⚠️ With an open line the page stays: it must be seen, and closed.
+      if (owner != ChatStore.owner || _line != null) return;
       _learn(no);
     } catch (_) {
       // No answer: what was known stays true.
@@ -197,24 +224,16 @@ class ChatState extends LunaModuleState {
 
   Future<void> say(String text) async {
     final message = text.trim();
-    if (message.isEmpty || isTooLong(message) || busy) return;
+    if (message.isEmpty || isTooLong(message) || !canSay) return;
     unawaited(ChatStore.setTold());
 
-    final open = current.openQuestions(clock.now()).toList();
-    final turn = ChatTurn.message(
-      message,
-      risky: open.isNotEmpty && _maybeYes(message),
-    );
     final body = {
       'message': message,
       'spoken': false,
-      'said': current.said(),
-      if (current.after != null) 'after': current.after,
+      ...before,
     };
-    // After the next message the buttons are gone, here as on the server.
-    for (final one in open) {
-      one.over = true;
-    }
+    final (turn, open) = _next(message);
+    if (_line != null) return _sendOnLine(turn, (line) => line.write(message));
     await _send(turn, body, nothingHappened: () {
       for (final one in open) {
         one.over = false;
@@ -222,12 +241,33 @@ class ChatState extends LunaModuleState {
     });
   }
 
+  /// What the server needs to know about this conversation.
+  Map<String, dynamic> get before => {
+        'said': current.said(),
+        if (current.after != null) 'after': current.after,
+      };
+
+  /// The next message, and the questions that are over with it: here as on the
+  /// server their buttons are gone.
+  (ChatTurn, List<ChatQuestion>) _next(String message) {
+    final open = current.openQuestions(clock.now()).toList();
+    for (final one in open) {
+      one.over = true;
+    }
+    final risky = open.isNotEmpty && _maybeYes(message);
+    return (ChatTurn.message(message, risky: risky), open);
+  }
+
   /// A tap on a button of [question]. It answers that one and no other.
   Future<void> tap(ChatQuestion question, {required bool yes}) async {
     if (busy || !question.isOpen(clock.now())) return;
     question.said = yes;
+    final turn = ChatTurn.tap(question, yes);
+    if (_line != null) {
+      return _sendOnLine(turn, (line) => line.tap(question.id, yes: yes));
+    }
     await _send(
-      ChatTurn.tap(question, yes),
+      turn,
       {
         'tap': {'question': question.id, 'yes': yes},
       },
@@ -280,9 +320,7 @@ class ChatState extends LunaModuleState {
     _running = turn;
     _cancel = cancel;
     conversation.turns.add(turn);
-    conversation.changed = clock.now();
-    unawaited(ChatStore.save(conversation));
-    notifyListeners();
+    unawaited(_changed(conversation));
 
     try {
       final client = await _client();
@@ -314,12 +352,86 @@ class ChatState extends LunaModuleState {
       if (_running == turn) {
         _running = null;
         _cancel = null;
-        conversation.changed = clock.now();
-        await ChatStore.save(conversation);
-        _watchTheClock();
-        notifyListeners();
+        await _changed(conversation);
       }
     }
+  }
+
+  Future<void> _changed(Conversation conversation) async {
+    conversation.changed = clock.now();
+    _watchTheClock();
+    notifyListeners();
+    await ChatStore.save(conversation);
+  }
+
+  // ---- on a line to the voice
+
+  /// Nothing can be sent until [line] is open. False while an answer comes.
+  bool lineOpens(ChatLine line) {
+    if (busy) return false;
+    _line = line;
+    _lineOpens = true;
+    notifyListeners();
+    return true;
+  }
+
+  /// From now on this conversation goes on through [line].
+  void lineOpened(ChatLine line) {
+    if (_line != line) return;
+    _lineOpens = false;
+    if (_there != ChatThere.yes) _learn(null);
+    notifyListeners();
+  }
+
+  /// An answer that is still running has no end any more.
+  void lineClosed(ChatLine line, ChatTurnState how) {
+    if (_line != line) return;
+    _line = null;
+    _lineOpens = false;
+    final left = {_running, _onItsWay}.whereType<ChatTurn>();
+    if (left.isEmpty) return notifyListeners();
+    for (final turn in left) {
+      turn.breakOff(how);
+    }
+    _running = _onItsWay = null;
+    unawaited(_changed(current));
+  }
+
+  Future<void> _sendOnLine(ChatTurn turn, void Function(ChatLine) send) {
+    // What still comes belongs to the answer before it, up to its end.
+    _running ??= turn;
+    _onItsWay = turn;
+    current.turns.add(turn);
+    send(_line!);
+    return _changed(current);
+  }
+
+  /// A part of the conversation begins on [line].
+  void lineAsked(ChatLine line, String text, {required bool spoken}) {
+    if (_line != line) return;
+    final own = _onItsWay;
+    if (!spoken) {
+      _running = own;
+      _onItsWay = null;
+      return notifyListeners();
+    }
+    unawaited(ChatStore.setTold());
+    final (turn, _) = _next(text);
+    _running = turn;
+    // Somebody spoke while something typed was on its way: that comes after it.
+    final at = own == null ? current.turns.length : current.turns.indexOf(own);
+    current.turns.insert(at, turn);
+    unawaited(_changed(current));
+  }
+
+  /// The next piece of the answer on [line].
+  void lineAnswered(ChatLine line, ChatEvent event) {
+    final turn = _running;
+    if (_line != line || turn == null || turn == _onItsWay) return;
+    _take(current, turn, event);
+    if (event is! ChatEnd) return notifyListeners();
+    _running = _onItsWay;
+    unawaited(_changed(current));
   }
 
   void _take(Conversation conversation, ChatTurn turn, ChatEvent event) {

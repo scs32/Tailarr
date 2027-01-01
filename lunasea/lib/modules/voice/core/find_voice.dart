@@ -1,6 +1,8 @@
 import 'package:lunasea/modules/voice/core/gemini_voice.dart';
+import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_credentials.dart';
+import 'package:lunasea/system/gateway/gateway_host.dart';
 
 /// The voice that the server wants for this person, or why there is none.
 class FoundVoice {
@@ -30,6 +32,9 @@ class FoundVoice {
 Future<FoundVoice> findVoice({String? toolsToken}) async {
   final result =
       await VoiceCredentialBroker.resolve(cachedMcpToken: toolsToken);
+  if (result.line.isNotEmpty) {
+    return FoundVoice(LineVoice('ws://${await gatewayHost()}${result.line}'));
+  }
   final found = result.credentials;
   if (found == null) return FoundVoice.none(result.reason!, result.message);
   return FoundVoice(

@@ -89,7 +89,8 @@ import workmanager_apple
     /// not active. An ObjC exception is NOT catchable from Dart, so Dart has to
     /// be able to look before it leaps. This channel is that look.
     ///
-    /// Strictly read-only: it mutates nothing about the session.
+    /// It mutates nothing about the session. Besides it, `keepScreenOn` keeps a
+    /// phone that lies on the table from locking in the middle of a talk.
     private func registerVoiceAudioChannel(messenger: FlutterBinaryMessenger) {
         let channel = FlutterMethodChannel(
             name: AppDelegate.voiceAudioChannelName, binaryMessenger: messenger)
@@ -108,6 +109,9 @@ import workmanager_apple
                         .map { $0.portType.rawValue }
                         .joined(separator: "+"),
                 ])
+            case "keepScreenOn":
+                UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
+                result(nil)
             default:
                 result(FlutterMethodNotImplemented)
             }

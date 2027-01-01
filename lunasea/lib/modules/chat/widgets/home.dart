@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lunasea/core.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/widgets/chat_view.dart';
+import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/widgets/assistant_view.dart';
 
 /// The home page: the conversation, or today's assistant as long as the server
@@ -43,7 +44,10 @@ class _ChatHomeState extends State<ChatHome> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<ChatState>();
-    if (state.there != ChatThere.no || state.current.turns.isNotEmpty) {
+    if (state.there != ChatThere.no ||
+        state.current.turns.isNotEmpty ||
+        // The microphone found the voice that only talks here.
+        context.watch<VoiceAssistantState>().moved) {
       return ChatView(scrollController: widget.scrollController);
     }
     return Column(

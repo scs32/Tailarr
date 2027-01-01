@@ -1,0 +1,254 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/widgets.dart';
+
+import 'package:lunasea/modules/chat/core/conversation.dart';
+import 'package:lunasea/modules/chat/core/playback.dart';
+import 'package:lunasea/modules/chat/core/state.dart';
+import 'package:lunasea/modules/voice/core/find_voice.dart';
+import 'package:lunasea/modules/voice/core/line_voice.dart';
+import 'package:lunasea/modules/voice/core/voice.dart';
+import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
+import 'package:lunasea/modules/voice/core/voice_audio_probe.dart';
+import 'package:lunasea/modules/voice/core/voice_credentials.dart';
+import 'package:lunasea/system/logger.dart';
+import 'package:lunasea/system/state.dart';
+
+enum TalkPhase { off, opening, open }
+
+/// Talking with Tailarr inside of the conversation: the microphone, the
+/// speaker and the line between them. What is said there goes to [ChatState].
+///
+/// ⚠️ An open line costs money, also in silence. It's closed when the server
+/// says so, when the person hangs up, when another conversation or profile
+/// comes, and when the app goes to the background.
+class TalkState extends LunaModuleState implements ChatLine {
+  TalkState(
+    this._chat, {
+    this.find = findVoice,
+    this.sound = VoiceAudioIO.new,
+  });
+
+  final ChatState _chat;
+
+  /// Tests put their own in.
+  final Future<FoundVoice> Function() find;
+  final VoiceAudioIO Function({int hears, int speaks}) sound;
+
+  TalkPhase _phase = TalkPhase.off;
+  TalkPhase get phase => _phase;
+
+  /// What was understood last, or what the voice says right now. Not kept.
+  String caption = '';
+  bool captionIsMine = false;
+  bool speaking = false;
+
+  /// Nobody speaks, and then the line closes.
+  DateTime? closesAt;
+
+  /// Why there is no line any more, and whether opening it again can help.
+  ({String text, bool again})? ended;
+
+  LineVoice? _voice;
+  VoiceAudioIO? _audio;
+  Playback? _playback;
+  StreamSubscription<VoiceEvent>? _listening;
+  AppLifecycleListener? _lifecycle;
+  DateTime? _openSince;
+
+  /// Counts up with every end, so what was still being opened is thrown away.
+  int _life = 0;
+
+  @override
+  void reset() {
+    _close();
+    ended = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _close();
+    super.dispose();
+  }
+
+  void forget() {
+    ended = null;
+    notifyListeners();
+  }
+
+  /// Open the line. False when this server has the voice of before instead,
+  /// which has its own page.
+  Future<bool> start() async {
+    if (_phase != TalkPhase.off || !_chat.lineOpens(this)) return true;
+    final life = ++_life;
+    _phase = TalkPhase.opening;
+    ended = null;
+    caption = '';
+    unawaited(_keepScreenOn(true));
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _over('You left the app, so the line was closed.'),
+    );
+    notifyListeners();
+
+    final found = await find();
+    if (life != _life) return true;
+    final voice = found.voice;
+    if (voice == null) {
+      _over(
+        found.message,
+        again: found.reason == VoiceUnavailableReason.unreachable ||
+            found.reason == VoiceUnavailableReason.providerError,
+      );
+      return true;
+    }
+    if (voice is! LineVoice) {
+      _close();
+      notifyListeners();
+      return false;
+    }
+
+    final audio = _audio = sound(hears: voice.hears, speaks: voice.speaks);
+    try {
+      // Before the line: while the phone asks, nothing should cost money.
+      if (!await audio.ensureMicPermission()) {
+        if (life == _life) {
+          _over('Tailarr may not use the microphone. Allow it in Settings.');
+        }
+        return true;
+      }
+      await audio.startPlayback();
+      if (life != _life) return true;
+      _voice = voice..before = _chat.before;
+      await voice.open();
+      if (life != _life) return true;
+      _playback = Playback(
+        rate: voice.speaks,
+        play: audio.feedPlayback,
+        onSpeaking: _onSpeaking,
+      );
+      _chat.lineOpened(this);
+      _listening = voice.events.listen(_on);
+      await audio.captureInto(voice.hear);
+      if (life != _life) {
+        await audio.dispose();
+        return true;
+      }
+    } on LineRefused catch (no) {
+      if (life == _life) _over(no.text, again: no.again);
+      return true;
+    } catch (error, stack) {
+      LunaLogger().error('The voice didn’t start', error, stack);
+      if (life == _life) _over('The microphone or the speaker didn’t start.');
+      return true;
+    }
+    _openSince = clock.now();
+    _phase = TalkPhase.open;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  void hangUp() {
+    _close();
+    notifyListeners();
+  }
+
+  @override
+  void write(String text) => _voice?.write(text);
+
+  @override
+  void tap(String question, {required bool yes}) =>
+      _voice?.tap(question, yes: yes);
+
+  void _over(String text, {bool again = true}) {
+    _close();
+    ended = (text: text, again: again);
+    notifyListeners();
+  }
+
+  /// Everything off. Safe to call at any time.
+  void _close({ChatTurnState how = ChatTurnState.stopped}) {
+    _life += 1;
+    if (_phase != TalkPhase.off) unawaited(_keepScreenOn(false));
+    _phase = TalkPhase.off;
+    speaking = false;
+    closesAt = null;
+    _openSince = null;
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _playback?.stop();
+    _playback = null;
+    unawaited(_listening?.cancel());
+    _listening = null;
+    unawaited(_audio?.dispose());
+    _audio = null;
+    unawaited(_voice?.close());
+    _voice = null;
+    _chat.lineClosed(this, how);
+  }
+
+  /// Nobody touches a phone that they talk to. Without this it locks after half
+  /// a minute, and that closes the line.
+  static Future<void> _keepScreenOn(bool on) async {
+    try {
+      await kVoiceAudioChannel.invokeMethod<void>('keepScreenOn', on);
+    } catch (_) {
+      // Only the iPhone has it so far.
+    }
+  }
+
+  void _on(VoiceEvent event) {
+    switch (event) {
+      case VoiceSound(:final sound):
+        _playback?.add(sound);
+      case VoiceInterrupted():
+        _playback?.hush();
+      case VoiceHeard(:final text):
+        _caption(text, mine: true);
+      case VoiceSays(:final text):
+        _caption(text, mine: false);
+      case VoiceQuiet(:final closesIn):
+        closesAt = closesIn == null ? null : clock.now().add(closesIn);
+        notifyListeners();
+      case VoiceAsked():
+        _chat.lineAsked(this, event.text, spoken: event.spoken);
+      case VoiceAnswer(:final event):
+        _chat.lineAnswered(this, event);
+      case VoiceClosed():
+        _onClosed(event);
+      // The server tells these in the conversation.
+      case VoiceDone():
+      case VoiceTool():
+      case VoiceTrouble():
+        break;
+    }
+  }
+
+  void _caption(String text, {required bool mine}) {
+    caption = captionIsMine == mine ? caption + text : text.trimLeft();
+    captionIsMine = mine;
+    closesAt = null;
+    notifyListeners();
+  }
+
+  void _onSpeaking(bool now) {
+    speaking = now;
+    notifyListeners();
+  }
+
+  void _onClosed(VoiceClosed event) {
+    // A phone that changes its network loses the line in the middle of a talk.
+    // Once it opens a new one by itself. One that didn't last is no help.
+    final lasted = clock.now().difference(_openSince ?? clock.now());
+    final talking = closesAt == null;
+    _close(how: ChatTurnState.broke);
+    if (event.broke && talking && lasted > const Duration(seconds: 10)) {
+      unawaited(start());
+      return;
+    }
+    ended = (text: event.text, again: event.again);
+    notifyListeners();
+  }
+}

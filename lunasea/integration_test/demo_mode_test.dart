@@ -72,6 +72,10 @@ void main() {
           .invokeMethod('probeSession'),
       containsPair('sampleRate', isA<double>()),
     );
+    for (final on in [true, false]) {
+      await const MethodChannel('$own/voice_audio')
+          .invokeMethod<void>('keepScreenOn', on);
+    }
   }, skip: !Platform.isIOS);
 
   testWidgets('a conversation in the demo house', (tester) async {

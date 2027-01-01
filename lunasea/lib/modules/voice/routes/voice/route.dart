@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:lunasea/core.dart';
+import 'package:lunasea/modules/chat/widgets/chat_view.dart';
+import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/widgets/assistant_view.dart';
 
 /// Standalone in-app voice-assistant screen (Gemini Live), reached from the
@@ -37,7 +39,9 @@ class _State extends State<VoiceRoute> {
         title: 'Voice Assistant',
         scrollControllers: [_scroll],
       ),
-      body: AssistantView(scrollController: _scroll),
+      body: context.watch<VoiceAssistantState>().moved
+          ? ChatView(scrollController: _scroll)
+          : AssistantView(scrollController: _scroll),
     );
   }
 }
