@@ -11,6 +11,10 @@ import 'package:lunasea/router/routes/dashboard.dart';
 /// still lives in the hamburger drawer, and the release Calendar view
 /// (`pages/calendar.dart`) is retained in the codebase but no longer surfaced
 /// here.
+///
+/// With "Simple phone app" switched on for this person, the conversation is the
+/// whole app: no drawer, and a small menu instead. As long as the server has no
+/// conversation for them, the drawer stays, or there would be nothing at all.
 class DashboardRoute extends StatefulWidget {
   const DashboardRoute({
     super.key,
@@ -32,19 +36,29 @@ class _State extends State<DashboardRoute> {
 
   @override
   Widget build(BuildContext context) {
-    return LunaScaffold(
-      scaffoldKey: _scaffoldKey,
-      module: LunaModule.DASHBOARD,
-      appBar: _appBar(),
-      drawer: LunaDrawer(page: LunaModule.DASHBOARD.key),
-      body: ChatHome(scrollController: _scroll),
+    final there = context.watch<ChatState>().there;
+    // The server says it together with the services, so the profile changes.
+    return LunaBox.profiles.listenableBuilder(
+      builder: (context, _) {
+        final simple = !LunaProfile.current.uiShowsDrawer &&
+            there == ChatThere.yes;
+        return LunaScaffold(
+          scaffoldKey: _scaffoldKey,
+          module: LunaModule.DASHBOARD,
+          appBar: _appBar(simple),
+          drawer:
+              simple ? null : LunaDrawer(page: LunaModule.DASHBOARD.key),
+          body: ChatHome(scrollController: _scroll),
+        );
+      },
     );
   }
 
-  PreferredSizeWidget _appBar() {
+  PreferredSizeWidget _appBar(bool simple) {
     return LunaAppBar(
       title: 'Tailarr',
-      useDrawer: true,
+      useDrawer: !simple,
+      hideLeading: simple,
       scrollControllers: [_scroll],
       actions: [
         Consumer<ChatState>(
@@ -63,6 +77,18 @@ class _State extends State<DashboardRoute> {
             ],
           ),
         ),
+        if (simple && LunaProfile.current.serverOwned)
+          LunaPopupMenuButton<void Function()>(
+            icon: Icons.more_vert_rounded,
+            tooltip: 'More',
+            onSelected: (act) => act(),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: () => LunaDrawerHeader.leaveServer(context),
+                child: const Text('Leave Server'),
+              ),
+            ],
+          ),
       ],
     );
   }
