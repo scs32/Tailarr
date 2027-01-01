@@ -6,6 +6,7 @@ import 'package:lunasea/system/state.dart';
 import 'package:lunasea/system/logger.dart';
 import 'package:lunasea/modules/voice/core/find_voice.dart';
 import 'package:lunasea/modules/voice/core/gemini_voice.dart';
+import 'package:lunasea/modules/voice/core/heard.dart';
 import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
@@ -149,6 +150,9 @@ class VoiceAssistantState extends LunaModuleState {
 
   Voice? _session;
   VoiceAudioIO? _audio;
+
+  /// What the microphone hears right now.
+  final Heard heard = Heard();
   final List<VoiceMessage> messages = [];
   StreamSubscription<VoiceEvent>? _listening;
 
@@ -288,6 +292,7 @@ class VoiceAssistantState extends LunaModuleState {
     _listening = null;
     _audio?.dispose();
     _audio = null;
+    heard.silence();
     _session?.close();
     _session = null;
     _draft = '';
@@ -624,7 +629,10 @@ class VoiceAssistantState extends LunaModuleState {
       // mic (dead socket, lifecycle teardown) and a null-check throwing out of
       // a stream callback is not a recoverable place to find that out.
       if (!playbackOnly) {
-        await audio.captureInto((pcm) => _session?.hear(pcm));
+        await audio.captureInto((pcm) {
+          heard.add(pcm);
+          _session?.hear(pcm);
+        });
       }
       _audio = audio;
       _voiceActive = true;
@@ -678,6 +686,7 @@ class VoiceAssistantState extends LunaModuleState {
     await _audio?.stop();
     await _audio?.dispose();
     _audio = null;
+    heard.silence();
     notifyListeners();
   }
 

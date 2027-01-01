@@ -12,9 +12,12 @@ import 'package:lunasea/modules/voice/core/find_voice.dart';
 import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
+import 'package:lunasea/modules/voice/widgets/assistant_view.dart';
+import 'package:lunasea/modules/voice/widgets/heard_bars.dart';
 import 'package:lunasea/system/state.dart';
 import 'package:provider/provider.dart';
 
+import 'support/hum.dart';
 import 'support/stand_in_server.dart' show openProfiles;
 
 class _Voice implements Voice {
@@ -106,6 +109,20 @@ void main() {
     });
   });
 
+  test('it shows what the microphone hears, and nothing once it’s off',
+      () async {
+    await state.startVoice();
+    expect(state.heard.value, 0.0);
+    sound.microphone!(hum(0.1));
+    expect(state.heard.value, greaterThan(0.3));
+    await state.stopVoice();
+    expect(state.heard.value, 0.0);
+    await state.startVoice();
+    sound.microphone!(hum(0.1));
+    state.reset();
+    expect(state.heard.value, 0.0);
+  });
+
   test('it speaks, it’s interrupted, it’s done', () async {
     await state.startVoice();
     voice.says(const VoiceHeard('Do we '));
@@ -190,5 +207,35 @@ void main() {
     expect(state.messages, isEmpty);
     await state.ensureConnected();
     expect(keys, [null, null]);
+  });
+
+  testWidgets('the page with this voice has the bars while it’s on',
+      (tester) async {
+    // Made in here, so that it waits by the clock of this test.
+    final state = VoiceAssistantState(
+      find: ({toolsToken}) async => FoundVoice(voice),
+      sound: ({hears = 0, speaks = 0}) => _Sound(),
+    );
+    await tester.pumpWidget(
+      LunaState.providers(
+        child: ChangeNotifierProvider<VoiceAssistantState>.value(
+          value: state,
+          child: MaterialApp(
+            home: Scaffold(
+              body: AssistantView(scrollController: ScrollController()),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(HeardBars), findsNothing);
+    unawaited(state.startVoice());
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(HeardBars), findsOneWidget);
+    unawaited(state.stopVoice());
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(HeardBars), findsNothing);
   });
 }

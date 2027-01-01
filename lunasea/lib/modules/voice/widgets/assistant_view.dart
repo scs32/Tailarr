@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lunasea/core.dart';
 import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/widgets/assistant_orb.dart';
+import 'package:lunasea/modules/voice/widgets/heard_bars.dart';
 
 /// The voice-assistant surface: a plain, conventional chat window you talk or
 /// type to (Gemini Live). Message bubbles + scrollback + a text input with a
@@ -131,9 +132,16 @@ class _AssistantViewState extends State<AssistantView> {
   Widget _voiceIndicator(VoiceAssistantState state) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12.0),
-      child: AssistantOrb(
-        size: 72.0,
-        intensity: _intensityFor(state),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AssistantOrb(
+            size: 72.0,
+            intensity: _intensityFor(state),
+          ),
+          const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
+          HeardBars(state.heard),
+        ],
       ),
     );
   }
