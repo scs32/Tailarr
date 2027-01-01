@@ -20,6 +20,10 @@ class TailarrServerState extends LunaModuleState with WidgetsBindingObserver {
   @override
   void reset() => notifyListeners();
 
+  /// The requests whose answer is on its way to the server. That can take two
+  /// minutes, and nobody may send a second one meanwhile.
+  final Set<String> answering = {};
+
   bool get enabled => LunaProfile.current.tailarrServerEnabled;
   String get host => LunaProfile.current.tailarrServerHost.trim();
 

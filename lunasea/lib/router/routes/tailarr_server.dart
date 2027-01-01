@@ -7,6 +7,8 @@ import 'package:lunasea/modules/tailarr_server/routes/ai_config/route.dart';
 import 'package:lunasea/modules/tailarr_server/routes/pair/route.dart';
 import 'package:lunasea/modules/tailarr_server/routes/pod_logs/route.dart';
 import 'package:lunasea/modules/tailarr_server/routes/tailarr_server/route.dart';
+import 'package:lunasea/modules/tailarr_server/routes/request_details/route.dart';
+import 'package:lunasea/modules/tailarr_server/routes/requests/route.dart';
 import 'package:lunasea/modules/tailarr_server/routes/updates/route.dart';
 import 'package:lunasea/modules/tailarr_server/routes/person_details/route.dart';
 import 'package:lunasea/modules/tailarr_server/routes/user_details/route.dart';
@@ -20,6 +22,8 @@ enum TailarrServerRoutes with LunaRoutesMixin {
   POD_LOGS('logs'),
   POD_BACKUPS('backups'),
   UPDATES('updates'),
+  REQUESTS('requests'),
+  REQUEST_DETAILS('request/:id'),
   USERS('users'),
   USER_DETAILS('user/:id'),
   PERSON_DETAILS('person/:id'),
@@ -58,6 +62,12 @@ enum TailarrServerRoutes with LunaRoutesMixin {
         });
       case TailarrServerRoutes.UPDATES:
         return route(widget: const UpdatesRoute());
+      case TailarrServerRoutes.REQUESTS:
+        return route(widget: const RequestsRoute());
+      case TailarrServerRoutes.REQUEST_DETAILS:
+        return route(builder: (_, state) {
+          return RequestDetailsRoute(id: state.pathParameters['id'] ?? '');
+        });
       case TailarrServerRoutes.USERS:
         return route(widget: const UsersRoute());
       case TailarrServerRoutes.USER_DETAILS:
@@ -82,10 +92,13 @@ enum TailarrServerRoutes with LunaRoutesMixin {
         return [
           TailarrServerRoutes.POD_DETAILS.routes,
           TailarrServerRoutes.UPDATES.routes,
+          TailarrServerRoutes.REQUESTS.routes,
           TailarrServerRoutes.USERS.routes,
           TailarrServerRoutes.AI_CONFIG.routes,
           TailarrServerRoutes.PAIR.routes,
         ];
+      case TailarrServerRoutes.REQUESTS:
+        return [TailarrServerRoutes.REQUEST_DETAILS.routes];
       case TailarrServerRoutes.USERS:
         return [
           TailarrServerRoutes.USER_DETAILS.routes,

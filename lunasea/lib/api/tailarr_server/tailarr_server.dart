@@ -14,6 +14,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:lunasea/system/network/tailscale_retry.dart';
 import 'package:lunasea/api/tailarr_server/models.dart';
+import 'package:lunasea/api/tailarr_server/requests.dart';
 // ignore: always_use_package_imports
 import 'package:lunasea/system/network/platform/fresh_connection_stub.dart'
     if (dart.library.io) 'package:lunasea/system/network/platform/fresh_connection_io.dart'
@@ -239,6 +240,58 @@ class TailarrServerAPI {
 
   Future<void> refreshUpdates() async {
     await httpClient.post('api/updates/refresh');
+  }
+
+  ///////////////
+  /// REQUESTS ///
+  ///////////////
+
+  /// The gateway waits 120 seconds for an approval and then answers with a
+  /// sentence. Giving up before that would hide it.
+  static const _answerTime = Duration(minutes: 3);
+
+  /// What waits for an answer.
+  Future<TailarrServerRequests> getWaitingRequests() =>
+      _gate.run('GET api/requests', () async {
+        final data = await _read('api/requests', 'requests');
+        return TailarrServerRequests.fromJson(data);
+      });
+
+  /// What has its answer, with what Radarr and Sonarr are doing about it.
+  Future<TailarrServerRequests> getAnsweredRequests() =>
+      _gate.run('GET api/requests activity', () async {
+        final data = await _read(
+          'api/requests?status=activity&progress=1',
+          'requests',
+        );
+        return TailarrServerRequests.fromJson(data);
+      });
+
+  Future<RequestAnswer> approveRequest(
+    String id, {
+    required int quality,
+    int? library,
+  }) =>
+      _answer(id, 'approve', {
+        'quality_profile_id': quality,
+        if (library != null) 'library': library,
+      });
+
+  /// The server wants a [reason], and keeps it.
+  Future<RequestAnswer> declineRequest(String id, String reason) =>
+      _answer(id, 'decline', {'reason': reason});
+
+  Future<RequestAnswer> _answer(
+    String id,
+    String what,
+    Map<String, dynamic> data,
+  ) async {
+    final response = await httpClient.post(
+      'api/requests/$id/$what',
+      data: data,
+      options: Options(receiveTimeout: _answerTime),
+    );
+    return RequestAnswer.fromJson(response.data);
   }
 
   ////////////

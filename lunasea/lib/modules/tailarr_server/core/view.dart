@@ -36,6 +36,11 @@ class TailarrServerView<T> extends StatefulWidget {
 
   final Widget? waiting;
 
+  /// Is [context] on a page that couldn't be read again? What stands there was
+  /// true some time ago.
+  static bool isStale(BuildContext context) =>
+      context.findAncestorWidgetOfExactType<_Stale>() != null;
+
   @override
   State<TailarrServerView<T>> createState() => _State<T>();
 }
@@ -176,7 +181,7 @@ class _State<T> extends State<TailarrServerView<T>> {
           icon: Icons.cloud_off_rounded,
           iconColor: LunaColours.orange,
         ),
-        Expanded(child: page),
+        Expanded(child: _Stale(child: page)),
       ],
     );
   }
@@ -201,6 +206,15 @@ class _State<T> extends State<TailarrServerView<T>> {
       );
     }
   }
+}
+
+class _Stale extends StatelessWidget {
+  const _Stale({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// Sign this device in to the server of the profile.
