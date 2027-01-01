@@ -4,7 +4,7 @@ import AVFoundation
 import workmanager_apple
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
     static let appGroupId = "group.com.stephenspeicher.tailarr"
     private static let pushChannelName = "com.stephenspeicher.tailarr/push"
     private static let voiceAudioChannelName = "com.stephenspeicher.tailarr/voice_audio"
@@ -16,13 +16,6 @@ import workmanager_apple
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        GeneratedPluginRegistrant.register(with: self)
-
-        if let controller = window?.rootViewController as? FlutterViewController {
-            registerPushChannel(messenger: controller.binaryMessenger, mainEngine: true)
-            registerVoiceAudioChannel(messenger: controller.binaryMessenger)
-        }
-
         // ntfy background refresh (BGAppRefreshTask). The identifier must
         // match LunaNtfy.BACKGROUND_TASK_ID and Info.plist's
         // BGTaskSchedulerPermittedIdentifiers.
@@ -43,6 +36,16 @@ import workmanager_apple
 
         AppDelegate.sharedInstance = self
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+
+    /// The engine of the window is there. This comes after the launch above,
+    /// where `window` is still nil (`UIApplicationSceneManifest`): a channel made
+    /// there would be missing without any error.
+    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+        let messenger = engineBridge.applicationRegistrar.messenger()
+        registerPushChannel(messenger: messenger, mainEngine: true)
+        registerVoiceAudioChannel(messenger: messenger)
     }
 
     private static weak var sharedInstance: AppDelegate?
