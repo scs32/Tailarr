@@ -987,6 +987,59 @@ void main() {
       expect(LunaBox.chats.data.join(), isNot(contains('omething private')));
     });
 
+    /// While [act] runs, no conversation may count as one of a gone profile: a
+    /// person could be looking at the button that deletes those.
+    Future<void> neverLost(
+      WidgetTester tester,
+      Future<void> Function() act,
+    ) async {
+      final home = LunaBox.profiles.read('Home')!..tailscaleIdentity = '';
+      await tester.runAsync(home.save);
+      state(tester).reset();
+      for (final text in ['First', 'Second']) {
+        state(tester).startNew();
+        await write(tester, text);
+        talks.last.end('a1');
+        await settle(tester);
+      }
+      await tester.runAsync(() async {
+        var done = false;
+        final counts = <int>{};
+        final end = act().whenComplete(() => done = true);
+        while (!done) {
+          for (var i = 0; i < 20; i++) {
+            counts.add(ChatStore.lost.length);
+            await Future<void>.value();
+          }
+          await Future<void>.delayed(Duration.zero);
+        }
+        await end;
+        expect(counts, {0});
+      });
+      await settle(tester);
+      expect(state(tester).earlier, hasLength(2));
+    }
+
+    check('are never lost while the profile gets its identity', (tester) async {
+      await neverLost(tester, () => LunaProfileTools.giveIdentity('Home'));
+    });
+
+    check('are never lost while the server renames the profile',
+        (tester) async {
+      final home = LunaBox.profiles.read('Home')!..serverOwned = true;
+      await tester.runAsync(home.save);
+      theAppHasAFolder();
+      await neverLost(tester, () async {
+        expect(
+          await LunaProfileTools().renameServerOwnedProfile(
+            LunaProfile.current,
+            'The House',
+          ),
+          'The House',
+        );
+      });
+    });
+
     check('stay with a profile that gets its identity later', (tester) async {
       final home = LunaBox.profiles.read('Home')!..tailscaleIdentity = '';
       await tester.runAsync(home.save);
@@ -1036,8 +1089,8 @@ void main() {
         expect(says('No Conversations Yet'), findsOneWidget);
       });
 
-      check('go with all others, and only they', (tester) async {
-        await gone(tester);
+      /// A third profile with a conversation, and back in the cabin.
+      Future<void> boat(WidgetTester tester) async {
         await tester.runAsync(
           () => LunaBox.profiles.update(
             'Boat',
@@ -1051,6 +1104,68 @@ void main() {
         await settle(tester);
         LunaSeaDatabase.ENABLED_PROFILE.update('Cabin');
         state(tester).reset();
+      }
+
+      check('stay when another profile is deleted', (tester) async {
+        await gone(tester);
+        await boat(tester);
+        theAppHasAFolder();
+        await tester.runAsync(
+          () => LunaProfileTools().remove('Boat', showSnackbar: false),
+        );
+        await settle(tester);
+        final left = LunaBox.chats.data.join();
+        expect(left, isNot(contains('On the boat')));
+        expect(left, contains('In the old house'));
+        await list(tester);
+        expect(says('1 conversation of a profile that is gone'), findsOneWidget);
+      });
+
+      for (final which in ['From Before', 'Delete All']) {
+        check('only what the question was about goes: $which', (tester) async {
+          await gone(tester);
+          await boat(tester);
+          await write(tester, 'In the cabin');
+          talks.last.end('a1');
+          await settle(tester);
+          await list(tester);
+          await tester.tap(
+            which == 'Delete All'
+                ? button(which)
+                : find.descendant(
+                    of: find.ancestor(
+                      of: find.text(which),
+                      matching: find.byType(LunaBlock),
+                    ),
+                    matching: find.byIcon(Icons.delete_rounded),
+                  ),
+          );
+          await settle(tester, const Duration(seconds: 1));
+          // Meanwhile one profile is back, and another one is gone.
+          await tester.runAsync(() async {
+            await LunaBox.profiles.update(
+              'Home',
+              serverProfile()..tailscaleIdentity = 'home-1',
+            );
+            await LunaBox.profiles.delete('Boat');
+          });
+          await tester.tap(find.text('Delete'));
+          await settle(tester, const Duration(seconds: 1));
+          final left = LunaBox.chats.data.join();
+          expect(left, contains('In the old house'));
+          expect(left, contains('On the boat'));
+          expect(
+            left,
+            which == 'Delete All'
+                ? isNot(contains('In the cabin'))
+                : contains('In the cabin'),
+          );
+        });
+      }
+
+      check('go with all others, and only they', (tester) async {
+        await gone(tester);
+        await boat(tester);
         await write(tester, 'In the cabin');
         talks.last.end('a1');
         await settle(tester);

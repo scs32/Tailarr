@@ -56,6 +56,10 @@ class _State extends State<ConversationsRoute> {
   }
 
   Future<void> _deleteAll() async {
+    // ⚠️ Before the question: only these were on the page.
+    final state = context.read<ChatState>();
+    final own = state.earlier;
+    final lost = state.lost;
     if (!await _confirm(
       'Delete All Conversations',
       'Delete all of them? They’re only on this phone, so they’re gone for '
@@ -63,24 +67,30 @@ class _State extends State<ConversationsRoute> {
     )) {
       return;
     }
-    await context.read<ChatState>().deleteAll();
+    await state.deleteThese(own, lost);
   }
 
-  Future<void> _deleteLost(String which) async {
+  Future<void> _deleteLost() async {
+    final state = context.read<ChatState>();
+    final lost = state.lost;
     if (!await _confirm(
       'Delete Conversations',
-      'Delete $which? They’re gone for good.',
+      'Delete ${_howMany(lost.length)}? They’re gone for good.',
     )) {
       return;
     }
-    await context.read<ChatState>().deleteLost();
+    await state.deleteThese(const [], lost);
   }
+
+  static String _howMany(int lost) =>
+      '$lost ${lost == 1 ? 'conversation' : 'conversations'} of a profile that '
+      'is gone';
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<ChatState>();
     final conversations = state.earlier;
-    final lost = state.lost;
+    final lost = state.lost.length;
     final nothing = conversations.isEmpty && lost == 0;
     return LunaScaffold(
       scaffoldKey: _scaffoldKey,
@@ -119,15 +129,13 @@ class _State extends State<ConversationsRoute> {
   }
 
   Widget _lostBlock(int count) {
-    final which = '$count ${count == 1 ? 'conversation' : 'conversations'} of '
-        'a profile that is gone';
     return LunaBlock(
       title: 'From Before',
-      body: [TextSpan(text: which)],
+      body: [TextSpan(text: _howMany(count))],
       trailing: LunaIconButton(
         icon: Icons.delete_rounded,
         color: LunaColours.red,
-        onPressed: () => _deleteLost(which),
+        onPressed: _deleteLost,
       ),
     );
   }
