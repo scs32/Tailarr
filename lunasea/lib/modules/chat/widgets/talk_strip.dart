@@ -75,10 +75,13 @@ class TalkStrip extends StatelessWidget {
             child: closesAt != null
                 ? _Countdown(closesAt)
                 : opening
-                    ? _text('Opening the line…', LunaColours.grey)
+                    ? _text(
+                        'Opening the line… What you say goes to OpenAI.',
+                        LunaColours.grey,
+                      )
                     : talk.caption.isEmpty
                         ? _text(
-                            'Talk now. What you say goes to OpenAI.',
+                            'Talk now.',
                             LunaColours.grey,
                           )
                         : _text(

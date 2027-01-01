@@ -290,6 +290,7 @@ class VoiceAssistantState extends LunaModuleState {
     _audio = null;
     _session?.close();
     _session = null;
+    _draft = '';
     messages.clear();
     _status = VoiceConnectionStatus.idle;
     _turnInProgress = false;

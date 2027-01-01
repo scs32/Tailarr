@@ -28,8 +28,10 @@ class LunaState {
     LunaModule.values.forEach((module) => module.state(ctx)?.reset());
     // No modules, but each profile has its own conversations and its own server
     // to talk to.
-    ctx.read<TalkState>().reset();
+    // ⚠️ The conversation first: a line that closes keeps what was said, and it
+    // may have been deleted just before.
     ctx.read<ChatState>().reset();
+    ctx.read<TalkState>().reset();
     ctx.read<VoiceAssistantState>().reset();
   }
 

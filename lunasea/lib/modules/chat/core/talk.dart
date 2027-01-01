@@ -203,6 +203,7 @@ class TalkState extends LunaModuleState implements ChatLine {
     if (_phase != TalkPhase.off) unawaited(_keepScreenOn(false));
     _phase = TalkPhase.off;
     speaking = false;
+    caption = '';
     closesAt = null;
     _openSince = null;
     _lifecycle?.dispose();

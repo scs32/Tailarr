@@ -234,10 +234,20 @@ void main() {
       });
 
   group('While somebody talks', () {
+    check('it says who hears it before the microphone is on', (tester) async {
+      theVoice = () {
+        lines.add(Line()..opening = Completer());
+        return FoundVoice(lines.last);
+      };
+      await start(tester);
+      expect(says('What you say goes to OpenAI.'), findsOneWidget);
+      expect(sounds.single.microphone, isNull);
+    });
+
     check('the microphone goes to the server, and its voice to the speaker',
         (tester) async {
       await start(tester);
-      expect(says('Talk now. What you say goes to OpenAI.'), findsOneWidget);
+      expect(says('Talk now.'), findsOneWidget);
       sounds.single.microphone!(tone(50));
       expect(lines.single.heard, [tone(50)]);
       lines.single.say(VoiceSound(tone(100)));
@@ -483,6 +493,20 @@ void main() {
       isOff();
       expect(says('You stopped this answer.'), findsOneWidget);
       expect(find.byTooltip('Talk'), findsOneWidget);
+    });
+
+    check('and a conversation that was deleted meanwhile stays deleted',
+        (tester) async {
+      await start(tester);
+      lines.single.asked('Hello');
+      await settle(tester);
+      // As when this person's account is gone: first the conversations, and
+      // then everything begins anew.
+      await ChatStore.deleteAll(ChatStore.owner);
+      LunaState.reset(tester.element(find.byType(ChatView)));
+      await settle(tester);
+      isOff();
+      expect(ChatStore.all(ChatStore.owner), isEmpty);
     });
 
     check('by hanging up while it opens', (tester) async {
@@ -832,6 +856,21 @@ void main() {
       final found = await tester.runAsync(findLine);
       expect(found!.voice, isNull);
       expect(found.message, 'Something else.');
+    });
+
+    check('what was typed on one server never comes up on another',
+        (tester) async {
+      server.answer = (call) => Answer.json({'ok': false}, 404);
+      final state =
+          tester.element(find.byType(ChatView)).read<VoiceAssistantState>();
+      await tester.runAsync(() => state.sendText('From before'));
+      state.reset();
+      server.answer = (call) => Answer.json(
+            {'ok': true, 'voice': 'line', 'path': '/self/ai/voice'},
+          );
+      await tester.runAsync(state.startVoice);
+      expect(state.moved, isTrue);
+      expect(state.takeDraft(), isEmpty);
     });
 
     check('today’s assistant moves over to the conversation', (tester) async {

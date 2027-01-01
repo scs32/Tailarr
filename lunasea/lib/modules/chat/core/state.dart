@@ -108,7 +108,7 @@ class ChatState extends LunaModuleState {
     _expiry?.cancel();
     final line = _line;
     if (line != null) {
-      lineClosed(line, ChatTurnState.stopped);
+      _cutOff(ChatTurnState.stopped);
       return line.hangUp();
     }
     final turn = _running;
@@ -382,15 +382,23 @@ class ChatState extends LunaModuleState {
   /// An answer that is still running has no end any more.
   void lineClosed(ChatLine line, ChatTurnState how) {
     if (_line != line) return;
+    if (_cutOff(how)) {
+      unawaited(_changed(current));
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Was there an answer in the middle?
+  bool _cutOff(ChatTurnState how) {
     _line = null;
     _lineOpens = false;
     final left = {_running, _onItsWay}.whereType<ChatTurn>();
-    if (left.isEmpty) return notifyListeners();
     for (final turn in left) {
       current.breakOff(turn, how);
     }
     _running = _onItsWay = null;
-    unawaited(_changed(current));
+    return left.isNotEmpty;
   }
 
   Future<void> _sendOnLine(ChatTurn turn, void Function(ChatLine) send) {
