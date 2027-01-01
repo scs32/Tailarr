@@ -40,7 +40,11 @@ class _State extends State<DashboardRoute> {
     // The server says it together with the services, so the profile changes.
     return LunaBox.profiles.listenableBuilder(
       builder: (context, _) {
-        final simple = !LunaProfile.current.uiShowsDrawer &&
+        // A profile that isn't the server's own can't be left, so without the
+        // drawer there would be no way out of it.
+        final profile = LunaProfile.current;
+        final simple = !profile.uiShowsDrawer &&
+            profile.serverOwned &&
             there == ChatThere.yes;
         return LunaScaffold(
           scaffoldKey: _scaffoldKey,
@@ -77,7 +81,7 @@ class _State extends State<DashboardRoute> {
             ],
           ),
         ),
-        if (simple && LunaProfile.current.serverOwned)
+        if (simple)
           LunaPopupMenuButton<void Function()>(
             icon: Icons.more_vert_rounded,
             tooltip: 'More',

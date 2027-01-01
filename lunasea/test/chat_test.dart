@@ -1072,6 +1072,15 @@ void main() {
       expect(LunaProfile.current.serverOwned, isTrue);
     });
 
+    check('locks nobody in whose profile isn’t the server’s', (tester) async {
+      final profile = LunaProfile.current
+        ..serverOwned = false
+        ..uiBasic = true;
+      await tester.runAsync(profile.save);
+      await settle(tester);
+      expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
+    });
+
     check('leaves everything as it is without a conversation', (tester) async {
       server.answer = (_) => Answer.json({'ok': false}, 404);
       await tester.runAsync(state(tester).look);
