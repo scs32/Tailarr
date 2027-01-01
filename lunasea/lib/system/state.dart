@@ -24,6 +24,8 @@ class LunaState {
   static void reset([BuildContext? context]) {
     final ctx = context ?? LunaState.context;
     LunaModule.values.forEach((module) => module.state(ctx)?.reset());
+    // No module, but it talks to this profile's server, too.
+    ctx.read<VoiceAssistantState>().reset();
   }
 
   static MultiProvider providers({required Widget child}) {
