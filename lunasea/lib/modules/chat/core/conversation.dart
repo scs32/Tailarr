@@ -282,7 +282,12 @@ class Conversation {
       add('you', turn.yes == null ? turn.you : (turn.yes! ? 'Yes' : 'No'));
       add(
         'tailarr',
-        [turn.text, for (final one in turn.questions) one.text]
+        [
+          turn.text,
+          for (final one in turn.changes)
+            if (!turn.text.contains(one)) one,
+          for (final one in turn.questions) one.text,
+        ]
             .where((text) => text.isNotEmpty)
             .join('\n\n'),
       );

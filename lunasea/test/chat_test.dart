@@ -562,6 +562,20 @@ void main() {
       expect(says('There you go.'), findsOneWidget);
     });
 
+    check('is in the history, whatever the model said', (tester) async {
+      await write(tester, 'Yes');
+      talks.last
+        ..text('Sorry, that didn’t work.')
+        ..done('Requested “Charge” (2022).')
+        ..end('a1');
+      await settle(tester);
+      await write(tester, 'Thanks');
+      expect(
+        talks.last.body['said'].last['text'],
+        'Sorry, that didn’t work.\n\nRequested “Charge” (2022).',
+      );
+    });
+
     check('comes once for each, and stays', (tester) async {
       await write(tester, 'Yes, both');
       talks.last.done('Requested “Sprite Fright” (2021).');

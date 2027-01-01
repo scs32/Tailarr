@@ -193,7 +193,7 @@ class ChatClient {
     return ChatClient(dio);
   }
 
-  /// A line comes at least every 10 seconds. After this much time without one
+  /// A line comes every few seconds. After this much time without one
   /// the connection is gone.
   static const silence = Duration(seconds: 35);
 
