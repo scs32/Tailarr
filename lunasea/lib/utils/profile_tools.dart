@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:lunasea/database/models/profile.dart';
 import 'package:lunasea/database/box.dart';
 import 'package:lunasea/database/tables/lunasea.dart';
+import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/system/state.dart';
 // ignore: always_use_package_imports
@@ -209,6 +210,18 @@ class LunaProfileTools {
     } catch (error, stack) {
       LunaLogger().error('Leftover default cleanup failed', error, stack);
     }
+  }
+
+  /// Each profile owns one node identity, generated exactly once.
+  static Future<void> giveIdentity(String name) async {
+    final profile = LunaBox.profiles.read(name);
+    if (profile == null || profile.tailscaleIdentity.isNotEmpty) return;
+    final chats = ChatStore.ownerOf(name);
+    profile.tailscaleIdentity = generateTailscaleIdentity(name);
+    await profile.save();
+    await ChatStore.move(chats, ChatStore.ownerOf(name));
+    // The one on the page still has its old owner.
+    LunaRouter.navigator.currentContext?.read<ChatState>().reset();
   }
 
   /// A never-configured profile: no server, no Tailscale, no module enabled,

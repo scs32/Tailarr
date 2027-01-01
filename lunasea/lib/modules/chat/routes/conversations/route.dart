@@ -66,16 +66,29 @@ class _State extends State<ConversationsRoute> {
     await context.read<ChatState>().deleteAll();
   }
 
+  Future<void> _deleteLost(String which) async {
+    if (!await _confirm(
+      'Delete Conversations',
+      'Delete $which? They’re gone for good.',
+    )) {
+      return;
+    }
+    await context.read<ChatState>().deleteLost();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final conversations = context.watch<ChatState>().earlier;
+    final state = context.watch<ChatState>();
+    final conversations = state.earlier;
+    final lost = state.lost;
+    final nothing = conversations.isEmpty && lost == 0;
     return LunaScaffold(
       scaffoldKey: _scaffoldKey,
       appBar: LunaAppBar(
         title: 'Conversations',
         scrollControllers: [_scroll],
       ),
-      bottomNavigationBar: conversations.isEmpty
+      bottomNavigationBar: nothing
           ? null
           : LunaBottomActionBar(
               actions: [
@@ -87,20 +100,35 @@ class _State extends State<ConversationsRoute> {
                 ),
               ],
             ),
-      body: conversations.isEmpty
+      body: nothing
           ? const LunaMessage(text: 'No Conversations Yet')
           : LunaListView(
               controller: _scroll,
               children: [
                 for (final one in conversations) _block(one),
+                if (lost > 0) _lostBlock(lost),
                 const LunaBanner(
                   icon: Icons.privacy_tip_outlined,
                   headerText: 'Who Reads This',
                   bodyText: 'Your conversations are kept only on this phone. '
-                      'What you write goes to OpenAI.',
+                      'What you write or say goes to OpenAI.',
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _lostBlock(int count) {
+    final which = '$count ${count == 1 ? 'conversation' : 'conversations'} of '
+        'a profile that is gone';
+    return LunaBlock(
+      title: 'From Before',
+      body: [TextSpan(text: which)],
+      trailing: LunaIconButton(
+        icon: Icons.delete_rounded,
+        color: LunaColours.red,
+        onPressed: () => _deleteLost(which),
+      ),
     );
   }
 

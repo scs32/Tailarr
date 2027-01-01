@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:lunasea/database/box.dart';
+import 'package:lunasea/database/models/profile.dart';
 import 'package:lunasea/database/tables/lunasea.dart';
 import 'package:lunasea/modules/chat/core/conversation.dart';
 import 'package:lunasea/system/logger.dart';
@@ -26,8 +27,7 @@ class ChatStore {
   /// The newest first.
   static List<Conversation> all(String owner) {
     final found = <Conversation>[];
-    for (final key in LunaBox.chats.keys.toList()) {
-      if (key is! String || !key.startsWith(_conversation)) continue;
+    for (final key in _keys) {
       try {
         final one =
             Conversation.fromJson(json.decode(LunaBox.chats.read(key)));
@@ -48,15 +48,40 @@ class ChatStore {
     await LunaBox.chats.compact();
   }
 
-  static Future<void> deleteAll(String owner) async {
-    for (final key in LunaBox.chats.keys.toList()) {
-      if (key is! String || !key.startsWith(_conversation)) continue;
-      // One that can't be read goes, too. Nobody could ever delete it alone.
-      if (_ownerIn(key) case final one? when one != owner) continue;
+  /// Those of [owner], and those that belong to nobody here any more.
+  static Future<void> deleteAll(String owner) => _delete([
+        for (final key in _keys)
+          if (_ownerIn(key) == owner) key,
+        ...lost,
+      ]);
+
+  static Future<void> _delete(List<String> keys) async {
+    for (final key in keys) {
       await LunaBox.chats.delete(key);
     }
     await LunaBox.chats.compact();
   }
+
+  static List<String> get _keys => [
+        for (final key in LunaBox.chats.keys)
+          if (key is String && key.startsWith(_conversation)) key,
+      ];
+
+  /// Conversations that no profile on this phone can open: their profile is gone,
+  /// as after a backup of another phone, or they can't be read.
+  ///
+  /// ⚠️ They are only counted and deleted, and never shown: they may be somebody
+  /// else's. And never deleted without a question, because a backup of the
+  /// right phone brings them back.
+  static List<String> get lost {
+    final owners = {for (final one in LunaProfile.list) ownerOf(one)};
+    return [
+      for (final key in _keys)
+        if (!owners.contains(_ownerIn(key))) key,
+    ];
+  }
+
+  static Future<void> deleteLost() => _delete(lost);
 
   /// The profile is gone, and so is what was said there.
   static Future<void> forget(String owner) async {

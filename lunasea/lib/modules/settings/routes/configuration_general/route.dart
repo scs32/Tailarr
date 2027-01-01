@@ -229,13 +229,7 @@ class _State extends State<ConfigurationGeneralRoute>
       return;
     }
 
-    // Each profile owns one node identity, generated exactly once.
-    if (profile.tailscaleIdentity.isEmpty) {
-      profile.tailscaleIdentity = LunaProfileTools.generateTailscaleIdentity(
-        LunaSeaDatabase.ENABLED_PROFILE.read(),
-      );
-      profile.save();
-    }
+    await LunaProfileTools.giveIdentity(LunaSeaDatabase.ENABLED_PROFILE.read());
 
     // An existing node identity starts without any key, so only prompt
     // when a start attempt actually fails.

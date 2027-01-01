@@ -89,7 +89,7 @@ class ChatState extends LunaModuleState {
         : ChatThere.values.asNameMap()[ChatStore.known(ChatStore.owner)] ??
             ChatThere.unknown;
     final last = earlier.firstOrNull;
-    _others = last != null;
+    _others = last != null || lost > 0;
     final goesOn =
         last != null && clock.now().difference(last.changed) < _goesOn;
     _current = goesOn ? last : null;
@@ -140,13 +140,13 @@ class ChatState extends LunaModuleState {
 
   // ---- is it there?
 
-  bool _looking = false;
+  String? _lookingFor;
 
   /// Ask the server whether it has a conversation. Costs nothing.
   Future<void> look() async {
-    if (_looking || DemoMode.active) return;
-    _looking = true;
     final owner = ChatStore.owner;
+    if (_lookingFor == owner || DemoMode.active) return;
+    _lookingFor = owner;
     try {
       final no = await (await _client()).look();
       // ⚠️ With an open line the page stays: it must be seen, and closed.
@@ -155,7 +155,7 @@ class ChatState extends LunaModuleState {
     } catch (_) {
       // No answer: what was known stays true.
     } finally {
-      _looking = false;
+      if (_lookingFor == owner) _lookingFor = null;
     }
   }
 
@@ -196,6 +196,15 @@ class ChatState extends LunaModuleState {
   Future<void> delete(Conversation one) async {
     if (one.id == current.id) startNew();
     await ChatStore.delete(one);
+    _others = earlier.isNotEmpty || lost > 0;
+    notifyListeners();
+  }
+
+  /// How many belong to a profile that is gone.
+  int get lost => ChatStore.lost.length;
+
+  Future<void> deleteLost() async {
+    await ChatStore.deleteLost();
     _others = earlier.isNotEmpty;
     notifyListeners();
   }

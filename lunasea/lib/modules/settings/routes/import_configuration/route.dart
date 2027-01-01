@@ -182,11 +182,8 @@ class _State extends State<ImportConfigurationRoute>
       profile.serverOwned = true;
       profile.tailscaleAuthKey = config.enrollKey;
       profile.tailscaleEnabled = true;
-      if (profile.tailscaleIdentity.isEmpty) {
-        profile.tailscaleIdentity =
-            LunaProfileTools.generateTailscaleIdentity(profileName);
-      }
-      profile.save();
+      await profile.save();
+      await LunaProfileTools.giveIdentity(profileName);
 
       try {
         await IO.startTailscale(profile.tailscaleAuthKey);

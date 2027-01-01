@@ -108,6 +108,9 @@ Future<void> start(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// The profile's identity that the tunnel has right now.
+String runsAs = 'home-1';
+
 /// The state's clocks stop, and nothing moves any more.
 Future<void> leave(WidgetTester tester) async {
   await settle(tester, const Duration(seconds: 10));
@@ -123,9 +126,12 @@ void main() {
     // Without an answer here a page in a test waits for it forever.
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('com.tailarr.tailscale_embed/method'),
-      (call) async => call.method == 'status'
-          ? '{"running": true, "tailnet": {"magicDNSSuffix": "example.ts.net"}}'
-          : null,
+      (call) async => switch (call.method) {
+        'status' =>
+          '{"running": true, "tailnet": {"magicDNSSuffix": "example.ts.net"}}',
+        'getActiveIdentity' => runsAs,
+        _ => null,
+      },
     );
     // No folder for the pictures of the web, so none is fetched or kept.
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -817,6 +823,31 @@ void main() {
       await leave(tester);
     });
 
+    testWidgets('after a change of profile: as soon as the tunnel is its own',
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+        (tester) async {
+      runsAs = 'home-1';
+      await start(tester);
+      expect(find.byType(AssistantView), findsNothing);
+      server.calls.clear();
+      server.answer = (_) => refusal(null, 'not found', 404);
+      final cabin = LunaBox.profiles.read('Cabin')!..tailscaleEnabled = true;
+      await tester.runAsync(cabin.save);
+      LunaSeaDatabase.ENABLED_PROFILE.update('Cabin');
+      state(tester).reset();
+      await settle(tester, const Duration(seconds: 5));
+      // ⚠️ Until then the server of the profile before would answer.
+      expect(server.calls, isEmpty);
+
+      runsAs = 'cabin-1';
+      await settle(tester, const Duration(seconds: 3));
+      expect(server.calls, hasLength(1));
+      expect(find.byType(AssistantView), findsOneWidget);
+      await settle(tester, const Duration(seconds: 10));
+      expect(server.calls, hasLength(1));
+      await leave(tester);
+    });
+
     check('in the middle of one: a sentence, and a way on', (tester) async {
       await write(tester, 'Hello');
       talks.last.end('a1');
@@ -954,6 +985,85 @@ void main() {
         ..end('a1');
       await settle(tester);
       expect(LunaBox.chats.data.join(), isNot(contains('omething private')));
+    });
+
+    check('stay with a profile that gets its identity later', (tester) async {
+      final home = LunaBox.profiles.read('Home')!..tailscaleIdentity = '';
+      await tester.runAsync(home.save);
+      state(tester).reset();
+      await write(tester, 'From before');
+      talks.last.end('a1');
+      await settle(tester);
+
+      await tester.runAsync(() => LunaProfileTools.giveIdentity('Home'));
+      expect(home.tailscaleIdentity, isNotEmpty);
+      await settle(tester);
+      expect(state(tester).earlier.single.title, 'From before');
+      // And it goes on there.
+      await write(tester, 'And now');
+      talks.last.end('a2');
+      await settle(tester);
+      expect(state(tester).earlier.single.turns, hasLength(2));
+    });
+
+    group('of a profile that is gone', () {
+      /// As after a backup of another phone: the profiles are others.
+      Future<void> gone(WidgetTester tester) async {
+        await write(tester, 'In the old house');
+        talks.last.end('a1');
+        await settle(tester);
+        LunaSeaDatabase.ENABLED_PROFILE.update('Cabin');
+        await tester.runAsync(() => LunaBox.profiles.delete('Home'));
+        state(tester).reset();
+        await settle(tester);
+      }
+
+      Future<void> list(WidgetTester tester) async {
+        await tester.tap(find.byIcon(Icons.history_rounded));
+        await settle(tester, const Duration(seconds: 1));
+      }
+
+      check('can be deleted, but not read', (tester) async {
+        await gone(tester);
+        await list(tester);
+        expect(says('In the old house'), findsNothing);
+        expect(says('1 conversation of a profile that is gone'), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.delete_rounded).first);
+        await settle(tester, const Duration(seconds: 1));
+        await tester.tap(find.text('Delete'));
+        await settle(tester, const Duration(seconds: 1));
+        expect(LunaBox.chats.data.join(), isNot(contains('old house')));
+        expect(says('No Conversations Yet'), findsOneWidget);
+      });
+
+      check('go with all others, and only they', (tester) async {
+        await gone(tester);
+        await tester.runAsync(
+          () => LunaBox.profiles.update(
+            'Boat',
+            serverProfile()..tailscaleIdentity = 'boat-1',
+          ),
+        );
+        LunaSeaDatabase.ENABLED_PROFILE.update('Boat');
+        state(tester).reset();
+        await write(tester, 'On the boat');
+        talks.last.end('a1');
+        await settle(tester);
+        LunaSeaDatabase.ENABLED_PROFILE.update('Cabin');
+        state(tester).reset();
+        await write(tester, 'In the cabin');
+        talks.last.end('a1');
+        await settle(tester);
+        await list(tester);
+        await tester.tap(button('Delete All'));
+        await settle(tester, const Duration(seconds: 1));
+        await tester.tap(find.text('Delete'));
+        await settle(tester, const Duration(seconds: 1));
+        final left = LunaBox.chats.data.join();
+        expect(left, isNot(contains('In the cabin')));
+        expect(left, isNot(contains('old house')));
+        expect(left, contains('On the boat'));
+      });
     });
 
     check('go with their profile', (tester) async {
