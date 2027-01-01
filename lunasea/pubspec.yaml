@@ -107,7 +107,7 @@ flutter:
       fonts:
         - asset: assets/LunaBrandIcons.ttf
   shaders:
-    - shaders/orb_mesh.frag
+    - shaders/nebula.frag
 flutter_icons:
   android: true
   ios: true

@@ -7,7 +7,7 @@ import 'package:lunasea/modules/chat/core/conversation.dart';
 import 'package:lunasea/modules/chat/core/speaking.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/voice/core/find_voice.dart';
-import 'package:lunasea/modules/voice/core/heard.dart';
+import 'package:lunasea/modules/voice/core/loudness.dart';
 import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
@@ -45,8 +45,8 @@ class TalkState extends LunaModuleState implements ChatLine {
   bool captionIsMine = false;
   bool speaking = false;
 
-  /// What the microphone hears right now.
-  final Heard heard = Heard();
+  /// Of the person, or of the voice that answers.
+  final Loudness loudness = Loudness();
 
   /// Nobody speaks, and then the line closes.
   DateTime? closesAt;
@@ -156,7 +156,7 @@ class TalkState extends LunaModuleState implements ChatLine {
       await _inTurn(() async {
         if (life == _life) {
           await audio.captureInto((sound) {
-            if (life == _life) heard.add(sound);
+            if (life == _life) loudness.hears(sound, voice.hears);
             voice.hear(sound);
           });
         }
@@ -209,7 +209,7 @@ class TalkState extends LunaModuleState implements ChatLine {
     if (_phase != TalkPhase.off) unawaited(_keepScreenOn(false));
     _phase = TalkPhase.off;
     speaking = false;
-    heard.silence();
+    loudness.silence();
     caption = '';
     closesAt = null;
     _openSince = null;
@@ -242,6 +242,7 @@ class TalkState extends LunaModuleState implements ChatLine {
       case VoiceSound(:final sound):
         _audio?.feedPlayback(sound);
         _speaking?.played(sound);
+        loudness.says(sound, _voice?.speaks ?? 24000);
       case VoiceHeard(:final text):
         _mayReopen = true;
         _caption(text, mine: true);
