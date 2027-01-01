@@ -87,7 +87,7 @@ class ChatState extends LunaModuleState {
     _expiry?.cancel();
     final turn = _running;
     if (turn == null) return;
-    turn.breakOff(ChatTurnState.stopped);
+    current.breakOff(turn, ChatTurnState.stopped);
     _running = null;
     _cancel?.cancel();
   }
@@ -302,7 +302,7 @@ class ChatState extends LunaModuleState {
       nothingHappened();
     } catch (error) {
       if (_running != turn) return;
-      turn.breakOff(ChatTurnState.broke);
+      conversation.breakOff(turn, ChatTurnState.broke);
       if (error is! ChatBrokeOff) {
         // ⚠️ Only what kind of error: nobody's words belong in the log.
         LunaLogger().warning('An answer broke off: ${error.runtimeType}');
@@ -339,8 +339,10 @@ class ChatState extends LunaModuleState {
         turn.end(whole: event.complete);
         // ⚠️ A yes is for the questions of this answer. After a tap, or when
         // nothing came of a message, the ones from before are still open.
-        if (event.complete && turn.tapped == null) {
+        if (turn.tapped == null && event.complete) {
           conversation.after = event.answer;
+        } else if (turn.tapped == null && !turn.cameToNothing) {
+          conversation.after = null;
         }
         if (!event.complete && turn.cameToNothing) turn.giveBack();
     }
