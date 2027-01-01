@@ -43,6 +43,9 @@ class ChatStore {
   static Future<void> save(Conversation one) =>
       LunaBox.chats.update(_keyOf(one), json.encode(one.toJson()));
 
+  /// Is it still kept, and for the same profile?
+  static bool has(Conversation one) => _ownerIn(_keyOf(one)) == one.owner;
+
   static Future<void> delete(Conversation one) => _delete([_keyOf(one)]);
 
   /// Those of [owner], and no others.

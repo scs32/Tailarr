@@ -175,7 +175,18 @@ class ChatState extends LunaModuleState {
 
   // ---- the conversations
 
-  List<Conversation> get earlier => ChatStore.all(ChatStore.owner);
+  /// ⚠️ One with a card at work is the same object here, and not a second one
+  /// from the store. What comes of the tap is written into that object.
+  List<Conversation> get earlier => [
+        for (final one in ChatStore.all(ChatStore.owner))
+          _atWork.keys.firstWhere(
+            (other) => other.id == one.id && other.owner == one.owner,
+            orElse: () => one,
+          ),
+      ];
+
+  /// The conversations with a card at work, and how many of them there are.
+  final _atWork = <Conversation, int>{};
 
   /// There is something to open again, or to delete.
   bool get hasEarlier => _others || current.turns.isNotEmpty;
@@ -197,7 +208,6 @@ class ChatState extends LunaModuleState {
   }
 
   Future<void> delete(Conversation one) async {
-    _deleted.add(one.id);
     if (one.id == current.id) startNew();
     await ChatStore.delete(one);
     _others = earlier.isNotEmpty || lost.isNotEmpty;
@@ -209,7 +219,6 @@ class ChatState extends LunaModuleState {
 
   /// What somebody was asked about: [own] ones, and those of [lost].
   Future<void> deleteThese(List<Conversation> own, List<String> lost) async {
-    _deleted.addAll(own.map((one) => one.id));
     if (own.any((one) => one.id == current.id)) startNew();
     await ChatStore.deleteThese(own, lost);
     _others = earlier.isNotEmpty || this.lost.isNotEmpty;
@@ -311,6 +320,7 @@ class ChatState extends LunaModuleState {
     Map<String, dynamic> body,
   ) async {
     final conversation = current;
+    _atWork.update(conversation, (many) => many + 1, ifAbsent: () => 1);
     question
       ..doing = doing
       ..note = null
@@ -381,12 +391,13 @@ class ChatState extends LunaModuleState {
       }
     }
     question.doing = null;
-    // Deleted in the meantime: then it must not come back.
-    if (_gone || _deleted.contains(conversation.id)) return;
-    await _changed(conversation);
+    final left = _atWork[conversation]! - 1;
+    left == 0 ? _atWork.remove(conversation) : _atWork[conversation] = left;
+    if (_gone) return;
+    if (ChatStore.has(conversation)) return _changed(conversation);
+    // Deleted in the meantime, or its profile is gone or has another name.
+    notifyListeners();
   }
-
-  final _deleted = <String>{};
 
   /// What the button below [turn] would do now.
   ChatAgain againFor(ChatTurn turn) {

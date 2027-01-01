@@ -619,6 +619,46 @@ void main() {
       expect(ChatStore.all(ChatStore.owner), isEmpty);
     });
 
+    check('keeps what came of it when its conversation is opened again',
+        (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      final answer = talks.last;
+      state(tester).startNew();
+      await settle(tester);
+      state(tester).open(state(tester).earlier.single);
+      await settle(tester);
+      expect(says('may have gone through'), findsNothing);
+      expect(says('Doing it'), findsOneWidget);
+      await write(tester, 'What else is there?');
+      answer
+        ..done('Requested “The Example”.')
+        ..text('Requested “The Example”.')
+        ..end('a2');
+      talks.last
+        ..text('A lot.')
+        ..end('a3');
+      await settle(tester);
+      expect(says('Requested “The Example”.'), findsOneWidget);
+      expect(kept().turns, hasLength(2));
+      expect(kept().turns.first.questions.first.outcome,
+          'Requested “The Example”.');
+    });
+
+    check('doesn’t bring back a conversation of a profile that is gone',
+        (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      await ChatStore.forget(ChatStore.owner);
+      talks.last
+        ..done('Requested.')
+        ..end('a2');
+      await settle(tester);
+      expect(ChatStore.all(ChatStore.owner), isEmpty);
+    });
+
     check('is counted in the list of the conversations', (tester) async {
       await twoCards(tester);
       DashboardRoutes.CONVERSATIONS.go();
