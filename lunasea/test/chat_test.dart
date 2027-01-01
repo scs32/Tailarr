@@ -1147,6 +1147,10 @@ void main() {
           'The House',
         );
       });
+      // What it has only begun by then.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
     });
 
     /// A profile as an older version left it: joined, but without a name from the
@@ -1534,7 +1538,7 @@ void main() {
     });
 
     check('Tailarr answers, asks and does', (tester) async {
-      await tester.tap(button('Can we get Sprite Fright?'));
+      await tester.tap(find.text('Can we get Sprite Fright?'));
       await settle(tester, const Duration(seconds: 5));
       expect(says('Sprite Fright (2021) isn’t here yet.'), findsOneWidget);
       expect(find.byType(ChatPoster), findsOneWidget);
@@ -1559,7 +1563,7 @@ void main() {
     });
 
     check('the posters come with the app', (tester) async {
-      await tester.tap(button('What can we watch tonight?'));
+      await tester.tap(find.text('What can we watch tonight?'));
       await settle(tester, const Duration(seconds: 6));
       final pictures = tester
           .widgetList<FadeInImage>(find.byType(FadeInImage))

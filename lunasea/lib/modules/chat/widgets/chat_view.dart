@@ -6,6 +6,7 @@ import 'package:lunasea/extensions/scroll_controller.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/modules/chat/core/talk.dart';
+import 'package:lunasea/modules/chat/widgets/info.dart';
 import 'package:lunasea/modules/chat/widgets/talk_strip.dart';
 import 'package:lunasea/modules/chat/widgets/turn.dart';
 import 'package:lunasea/modules/voice/core/state.dart';
@@ -225,19 +226,33 @@ class _Empty extends StatelessWidget {
                 ),
               ),
             ),
-            LunaButtonContainer(
-              buttonsPerRow: 1,
-              children: [
-                for (final text
-                    in DemoMode.active ? DemoChat.examples : _examples)
-                  LunaButton.text(
-                    text: text,
-                    icon: null,
-                    backgroundColor: Theme.of(context).primaryColor,
-                    onTap: () => onAsk(text),
-                  ),
-              ],
-            ),
+            if (DemoMode.active)
+              // All that there is to see, so they stand close together.
+              Padding(
+                padding: LunaUI.MARGIN_DEFAULT_HORIZONTAL,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8.0,
+                  runSpacing: 8.0,
+                  children: [
+                    for (final text in DemoChat.examples)
+                      ChatInfoPress(text, onTap: () => onAsk(text)),
+                  ],
+                ),
+              )
+            else
+              LunaButtonContainer(
+                buttonsPerRow: 1,
+                children: [
+                  for (final text in _examples)
+                    LunaButton.text(
+                      text: text,
+                      icon: null,
+                      backgroundColor: Theme.of(context).primaryColor,
+                      onTap: () => onAsk(text),
+                    ),
+                ],
+              ),
             if (!ChatStore.told)
               LunaBanner(
                 icon: Icons.privacy_tip_outlined,

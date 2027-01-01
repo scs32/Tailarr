@@ -29,11 +29,17 @@ class DemoChat implements HttpClientAdapter {
 
   /// What the empty screen offers to ask.
   static const examples = [
-    'What can we watch tonight?',
-    'How is the download of Charge going?',
-    'Can we get Sprite Fright?',
+    'How is Charge going?',
+    'How are my requests doing?',
+    'What’s downloading?',
+    'Who is waiting for me?',
     'Do we have all of Harbor Lights?',
-    'Is anyone waiting for me?',
+    'What’s coming this week?',
+    'How full is it?',
+    'Is everything okay?',
+    'What’s Sintel about?',
+    'Can we get Sprite Fright?',
+    'What can we watch tonight?',
   ];
 
   static final _films = [

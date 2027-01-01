@@ -14,6 +14,7 @@ import 'package:lunasea/modules/chat/widgets/info.dart';
 import 'package:lunasea/modules/chat/widgets/turn.dart';
 import 'package:lunasea/system/demo/demo.dart';
 import 'package:lunasea/system/demo/demo_cards.dart';
+import 'package:lunasea/system/demo/demo_chat.dart';
 
 import 'support/chat_house.dart';
 
@@ -574,6 +575,74 @@ void main() {
     });
   });
 
+  group('What is too much at once', () {
+    check('of a list is behind a button', (tester) async {
+      await shows(
+        tester,
+        card({
+          'rows': [
+            for (var i = 0; i < 30; i++) {'title': 'Line $i.'},
+          ],
+        }),
+      );
+      expect(says('Line 5.'), findsOneWidget);
+      expect(says('Line 6.'), findsNothing);
+      await tapOn(tester, press('Show all 30'));
+      expect(says('Line 29.'), findsOneWidget);
+      expect(press('Show all 30'), findsNothing);
+    });
+
+    check('of the options is, too, and what is picked goes along',
+        (tester) async {
+      await shows(
+        tester,
+        card({
+          'rows': [
+            {
+              'title': 'Sintel',
+              'buttons': [
+                {
+                  'text': 'Approve',
+                  'tap': tapOf('yes-1'),
+                  'options': [
+                    for (var i = 0; i < 14; i++)
+                      {'text': 'Quality $i', 'on': i == 3},
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      expect(press('Quality 3'), findsOneWidget);
+      expect(press('Quality 4'), findsNothing);
+      await tapOn(tester, press('Other'));
+      await tapOn(tester, press('Quality 12'));
+      expect(press('Quality 3'), findsNothing);
+      await tapOn(tester, press('Approve'));
+      expect(talks.last.body['tap']['choice'], 'Quality 12');
+      talks.last.end('x');
+    });
+
+    check('of a warning is, too', (tester) async {
+      final long = 'This app takes calls from everywhere. ' * 5;
+      await shows(
+        tester,
+        card({
+          'rows': [
+            {'title': 'Lidarr', 'sub': long},
+          ],
+        }),
+      );
+      final text = find.textContaining('This app takes calls');
+      final short = tester.getSize(text).height;
+      await tapOn(tester, says('Show more'));
+      expect(tester.getSize(text).height, greaterThan(short));
+      await tapOn(tester, says('Show less'));
+      expect(tester.getSize(text).height, short);
+    });
+  });
+
   group('A card that can be asked for again', () {
     Map<String, dynamic> at(int percent, {Object? every = 10}) => card({
           'look': look,
@@ -796,6 +865,29 @@ void main() {
     setUp(() async {
       await LunaBox.profiles.update(DemoMode.profileName, DemoMode.build());
       LunaSeaDatabase.ENABLED_PROFILE.update(DemoMode.profileName);
+    });
+
+    test('each kind is there to find', () {
+      final house = DemoCards();
+      final found = <String>{};
+      final asked = <String>{};
+      final left = [...DemoChat.examples];
+      while (left.isNotEmpty) {
+        final ask = left.removeLast();
+        if (!asked.add(ask)) continue;
+        final shown =
+            house.answer(ask.toLowerCase().replaceAll('’', '\''))?.info;
+        if (shown == null) continue;
+        final info = ChatInfo.fromJson(shown)!;
+        found.add(info.kind);
+        left.addAll(
+          [
+            ...info.buttons.map((one) => one.ask),
+            ...info.rows.map((one) => one.ask),
+          ].nonNulls,
+        );
+      }
+      expect(found, hasLength(13));
     });
 
     check('a download goes on', (tester) async {

@@ -32,7 +32,10 @@ enum LunaSeaDatabase<T> with LunaTableMixin<T> {
   QUICK_ACTIONS_SEARCH<bool>(false),
   USE_24_HOUR_TIME<bool>(false),
   ENABLE_IN_APP_NOTIFICATIONS<bool>(true),
-  CHANGELOG_LAST_BUILD_VERSION<int>(0);
+  CHANGELOG_LAST_BUILD_VERSION<int>(0),
+
+  /// The profile that was on before the demo, to come back to. Empty: none.
+  DEMO_CAME_FROM<String>('');
 
   @override
   LunaTable get table => LunaTable.lunasea;
@@ -54,6 +57,10 @@ enum LunaSeaDatabase<T> with LunaTableMixin<T> {
     Hive.registerAdapter(LunaModuleAdapter());
     Hive.registerAdapter(LunaListViewOptionAdapter());
   }
+
+  /// It says what this phone does right now, so it's no part of a backup.
+  @override
+  List get blockedFromImportExport => [DEMO_CAME_FROM];
 
   @override
   dynamic export() {

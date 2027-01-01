@@ -72,6 +72,17 @@ class _ChatInfoViewState extends State<ChatInfoView>
   /// What the person picked, for each row of options.
   final _picked = <String, String>{};
 
+  /// What they opened: a row of options, or a long text.
+  final _opened = <String>{};
+
+  /// All lines of a long list.
+  bool _allRows = false;
+  static const _rowsMany = 8;
+  static const _rowsFirst = 6;
+
+  /// More options than this are behind a button.
+  static const _optionsMany = 4;
+
   /// The button that needs a reason, and its line.
   ({ChatInfoButton button, ChatInfoRow? row, String? choice})? _why;
   bool _writes = false;
@@ -96,6 +107,8 @@ class _ChatInfoViewState extends State<ChatInfoView>
     _tooLong = _fresh = _writes = false;
     _asked = _why = null;
     _picked.clear();
+    _opened.clear();
+    _allRows = false;
     _own.clear();
   }
 
@@ -266,6 +279,10 @@ class _ChatInfoViewState extends State<ChatInfoView>
         _why == null;
     final refresh = pale && !_card.refreshing && !turn.running;
 
+    final rows = _allRows || _info.rows.length <= _rowsMany
+        ? _info.rows
+        : _info.rows.sublist(0, _rowsFirst);
+
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -297,9 +314,16 @@ class _ChatInfoViewState extends State<ChatInfoView>
           Padding(
             padding: const EdgeInsets.only(top: 4.0),
             child: _lines([
-              for (final one in _info.rows) _row(state, one, pale: pale),
+              for (final one in rows) _row(state, one, pale: pale),
             ]),
           ),
+        if (rows.length < _info.rows.length && !pale)
+          _Buttons([
+            ChatInfoPress(
+              'Show all ${_info.rows.length}',
+              onTap: () => setState(() => _allRows = true),
+            ),
+          ]),
         ..._actions(state, _info.buttons, null, pale: pale),
       ],
     );
@@ -474,11 +498,16 @@ class _ChatInfoViewState extends State<ChatInfoView>
 
   Widget _row(ChatState state, ChatInfoRow row, {required bool pale}) {
     final large = _large(context);
+    // Such as a warning of an app. Nobody reads four of them at once.
+    final isLong = row.ask == null && (row.sub?.length ?? 0) > 100;
+    final key = '${row.title}\n${row.sub}';
+    final cut = isLong && !_opened.contains(key);
     final tone = row.tone;
     final value = row.value == null
         ? null
         : Text(
             row.value!,
+            textAlign: large ? null : TextAlign.end,
             style: _bold.copyWith(
               color: tone == null ? null : _colourOf(tone),
             ),
@@ -499,7 +528,18 @@ class _ChatInfoViewState extends State<ChatInfoView>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(row.title, style: _bold),
-                    if (row.sub != null) Text(row.sub!, style: _grey),
+                    if (row.sub != null)
+                      Text(
+                        row.sub!,
+                        style: _grey,
+                        maxLines: cut ? 2 : null,
+                        overflow: cut ? TextOverflow.ellipsis : null,
+                      ),
+                    if (isLong && !pale)
+                      Text(
+                        cut ? 'Show more' : 'Show less',
+                        style: _grey.copyWith(color: LunaColours.accent),
+                      ),
                     if (large && value != null) value,
                     if (row.percent != null)
                       Padding(
@@ -526,11 +566,21 @@ class _ChatInfoViewState extends State<ChatInfoView>
       ),
     );
     final ask = row.ask;
+    final opens = ask == null && isLong && !pale;
     final below = _actions(state, row.buttons, row, pale: pale);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (ask == null || pale)
+        if (opens)
+          MergeSemantics(
+            child: InkWell(
+              onTap: () => setState(
+                () => cut ? _opened.add(key) : _opened.remove(key),
+              ),
+              child: line,
+            ),
+          )
+        else if (ask == null || pale)
           line
         else
           MergeSemantics(
@@ -579,9 +629,10 @@ class _ChatInfoViewState extends State<ChatInfoView>
     final left = [...buttons.where((one) => !_card.isSpent(one))];
     return [
       if (!pale && !_card.isDoing(row)) ...[
-        for (final one in options.values) _options(one, row),
+        for (final (i, one) in options.values.indexed)
+          _options(one, row, top: i > 0 || row == null ? _gap : 2.0),
         if (left.isNotEmpty)
-          _Buttons(top: row == null ? _gap : 2.0, [
+          _Buttons(top: row == null ? _gap : (options.isEmpty ? 2.0 : 8.0), [
             for (final one in left)
               ChatInfoPress(
                 one.text,
@@ -610,18 +661,32 @@ class _ChatInfoViewState extends State<ChatInfoView>
     ];
   }
 
-  Widget _options(ChatInfoButton button, ChatInfoRow? row) {
+  Widget _options(
+    ChatInfoButton button,
+    ChatInfoRow? row, {
+    required double top,
+  }) {
     final picked = _choiceOf(button, row);
-    return _Buttons([
+    final key = _keyOf(button, row);
+    final all =
+        button.options.length <= _optionsMany || _opened.contains(key);
+    return _Buttons(top: top, [
       for (final one in button.options)
+        if (all || one.text == picked)
+          ChatInfoPress(
+            one.text,
+            picked: one.text == picked,
+            onTap: widget.turn.running
+                ? null
+                : () => setState(() {
+                      _picked[key] = one.text;
+                      _opened.remove(key);
+                    }),
+          ),
+      if (!all)
         ChatInfoPress(
-          one.text,
-          picked: one.text == picked,
-          onTap: widget.turn.running
-              ? null
-              : () => setState(
-                    () => _picked[_keyOf(button, row)] = one.text,
-                  ),
+          picked == null ? 'Choose' : 'Other',
+          onTap: () => setState(() => _opened.add(key)),
         ),
     ]);
   }
@@ -773,11 +838,12 @@ class _Part extends StatelessWidget {
   List<Widget> get _pieces {
     final total = part.share.fold<num>(0, (sum, one) => sum + one.many);
     final each = total <= _most && part.share.every((one) => one.many is int);
+    final gap = total > 12 ? 1.0 : 2.0;
     Widget piece(ChatTone tone, int wide) => Expanded(
           flex: wide,
           child: Container(
             height: 10.0,
-            margin: const EdgeInsets.only(right: 2.0),
+            margin: EdgeInsets.only(right: gap),
             decoration: BoxDecoration(
               color: tone == ChatTone.wait
                   ? LunaColours.white10

@@ -207,8 +207,13 @@ class DemoCards {
           : {'tone': 'ok', 'text': 'It’s here. Enjoy it!'},
       'percent': now,
       'chips': ['4K', '14.2 GB'],
-      // It has arrived, and that stays true.
-      if (now == 100) 'look': null,
+      if (now < 100)
+        'buttons': [
+          _asks('Tell me when it’s here', 'Tell me when Charge is here'),
+        ]
+      else
+        // It has arrived, and that stays true.
+        'look': null,
     };
   }
 
@@ -424,7 +429,7 @@ class DemoCards {
             'chips': ['4K', 'English', '6.4 GB'],
             'buttons': [
               _asks('Who’s in it?', 'Who is in Sintel?'),
-              _asks('More to watch', 'What else can we watch tonight?'),
+              _asks('Why did it change?', 'Why did Sintel change?'),
             ],
           },
       };
@@ -547,6 +552,7 @@ class DemoCards {
             'sub': 'Season 2 begins',
             'icon': 'series',
             'value': 'Friday',
+            'ask': 'Which one had the bunny?',
           },
         ],
       };

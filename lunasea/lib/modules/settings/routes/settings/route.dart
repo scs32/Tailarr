@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'package:lunasea/core.dart';
+import 'package:lunasea/router/router.dart';
+import 'package:lunasea/router/routes.dart';
 import 'package:lunasea/router/routes/settings.dart';
+import 'package:lunasea/system/demo/demo.dart';
+import 'package:lunasea/utils/profile_tools.dart';
 
 class SettingsRoute extends StatefulWidget {
   const SettingsRoute({
@@ -35,6 +39,11 @@ class _State extends State<SettingsRoute> with LunaScrollControllerMixin {
     );
   }
 
+  Future<void> _startDemo() async {
+    await LunaProfileTools().enterDemo();
+    LunaRouter.router.go(LunaRoutes.initialLocation);
+  }
+
   Widget _body() {
     return LunaListView(
       controller: scrollController,
@@ -56,6 +65,23 @@ class _State extends State<SettingsRoute> with LunaScrollControllerMixin {
           body: [TextSpan(text: 'settings.SystemDescription'.tr())],
           trailing: const LunaIconButton(icon: Icons.settings_rounded),
           onTap: SettingsRoutes.SYSTEM.go,
+        ),
+        LunaSeaDatabase.ENABLED_PROFILE.listenableBuilder(
+          builder: (_, __) => DemoMode.active
+              ? const SizedBox()
+              : LunaBlock(
+                  title: 'Demo Mode',
+                  body: const [
+                    TextSpan(
+                      text: 'See the app with made-up titles. Your server '
+                          'stays connected to this phone.',
+                    ),
+                  ],
+                  trailing: const LunaIconButton(
+                    icon: Icons.theaters_rounded,
+                  ),
+                  onTap: _startDemo,
+                ),
         ),
       ],
     );
