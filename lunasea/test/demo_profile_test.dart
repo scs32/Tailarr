@@ -2,14 +2,12 @@
 // nothing of the real profile is gone.
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lunasea/core.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/modules/settings/routes/settings/route.dart';
-import 'package:lunasea/router/router.dart';
 import 'package:lunasea/router/routes/settings.dart';
 import 'package:lunasea/system/demo/demo.dart';
 import 'package:lunasea/utils/profile_tools.dart';
@@ -89,6 +87,8 @@ void main() {
 
   check('Settings begins it, and Exit comes back to the same profile',
       (tester) async {
+    // The names are in order, and the first one isn't the one to come back to.
+    await LunaBox.profiles.update('Attic', serverProfile());
     await atTheCabin(tester);
     final before = kept('Cabin');
     expect(before, hasLength(greaterThan(6)));
@@ -108,7 +108,7 @@ void main() {
 
     await really(tester, tools.leaveDemo);
     expect(now(), 'Cabin');
-    expect(LunaProfile.list, unorderedEquals(['Home', 'Cabin']));
+    expect(LunaProfile.list, unorderedEquals(['Attic', 'Home', 'Cabin']));
     expect(kept('Cabin'), before);
     expect(ChatStore.all(ChatStore.owner).single.title,
         'Something at the cabin');

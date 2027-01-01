@@ -72,9 +72,9 @@ class _State extends State<SettingsRoute> with LunaScrollControllerMixin {
               : LunaBlock(
                   title: 'Demo Mode',
                   body: const [
+                    TextSpan(text: 'See the app with made-up titles.'),
                     TextSpan(
-                      text: 'See the app with made-up titles. Your server '
-                          'stays connected to this phone.',
+                      text: 'Your server stays connected to this phone.',
                     ),
                   ],
                   trailing: const LunaIconButton(
