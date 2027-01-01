@@ -100,10 +100,12 @@ void main() {
     await during(() {
       voice.tap('yes-1', yes: true);
       voice.write('Sintel, please');
+      voice.write('Yes', after: 'a1');
     });
     expect(got.skip(1), [
       {'do': 'tap', 'question': 'yes-1', 'yes': true},
       {'do': 'write', 'message': 'Sintel, please'},
+      {'do': 'write', 'message': 'Yes', 'after': 'a1'},
     ]);
   });
 

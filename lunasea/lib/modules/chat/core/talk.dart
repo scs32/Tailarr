@@ -185,7 +185,8 @@ class TalkState extends LunaModuleState implements ChatLine {
   }
 
   @override
-  void write(String text) => _voice?.write(text);
+  void write(String text, {String? after}) =>
+      _voice?.write(text, after: after);
 
   @override
   void tap(String question, {required bool yes}) =>

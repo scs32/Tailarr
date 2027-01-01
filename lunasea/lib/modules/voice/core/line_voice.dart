@@ -145,8 +145,15 @@ class LineVoice implements Voice {
   @override
   void hear(Uint8List sound) => _add(sound);
 
+  /// [after] names the answer whose questions the person sees. ⚠️ Without it a
+  /// typed yes reaches none, so it must not name one that isn't on the page.
   @override
-  void write(String text) => _send({'do': 'write', 'message': text});
+  void write(String text, {String? after}) =>
+      _send({
+        'do': 'write',
+        'message': text,
+        if (after != null) 'after': after,
+      });
 
   /// A button of a question, as in the typed conversation.
   void tap(String question, {required bool yes}) =>

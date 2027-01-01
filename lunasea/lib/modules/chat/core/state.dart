@@ -29,7 +29,7 @@ enum ChatThere {
 /// An open line to the server's voice. What is typed or tapped meanwhile goes
 /// through it, so the voice knows it, too.
 abstract interface class ChatLine {
-  void write(String text);
+  void write(String text, {String? after});
   void tap(String question, {required bool yes});
 
   /// This conversation is over, or the person stopped it.
@@ -232,8 +232,14 @@ class ChatState extends LunaModuleState {
       'spoken': false,
       ...before,
     };
+    // While an answer to a message still comes, no question from before is open.
+    final running = _running;
+    final after =
+        running != null && running.tapped == null ? null : current.after;
     final turn = _next(message);
-    if (_line != null) return _sendOnLine(turn, (line) => line.write(message));
+    if (_line != null) {
+      return _sendOnLine(turn, (line) => line.write(message, after: after));
+    }
     await _send(turn, body, nothingHappened: turn.giveBack);
   }
 
@@ -250,7 +256,8 @@ class ChatState extends LunaModuleState {
     for (final one in open) {
       one.over = true;
     }
-    final risky = open.isNotEmpty && _maybeYes(message);
+    // No word does what only the button does.
+    final risky = open.any((one) => !one.onlyButton) && _maybeYes(message);
     return ChatTurn.message(message, risky: risky)..ended = open;
   }
 

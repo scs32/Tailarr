@@ -58,7 +58,8 @@ class Line implements LineVoice {
   @override
   void hear(Uint8List sound) => heard.add(sound);
   @override
-  void write(String text) => sent.add('write $text');
+  void write(String text, {String? after}) =>
+      sent.add('write $text${after == null ? '' : ' after $after'}');
   @override
   void tap(String question, {required bool yes}) =>
       sent.add('tap $question $yes');
@@ -390,6 +391,89 @@ void main() {
       await tester.tap(button('Yes'));
       await settle(tester);
       expect(lines.single.sent, ['tap q1 true']);
+    });
+
+    group('a typed “Yes” names the questions on the page:', () {
+      Future<void> twoOpen(WidgetTester tester) async {
+        await start(tester);
+        lines.single
+          ..asked('Both, please')
+          ..asks('q1')
+          ..asks('q2')
+          ..end('a1');
+        await settle(tester);
+      }
+
+      check('those of the last answer', (tester) async {
+        await twoOpen(tester);
+        await write(tester, 'Yes');
+        expect(lines.single.sent, ['write Yes after a1']);
+      });
+
+      check('the other one after a tap', (tester) async {
+        await twoOpen(tester);
+        await tester.tap(button('Yes').first);
+        await settle(tester);
+        lines.single
+          ..arrived()
+          ..end('a2');
+        await settle(tester);
+        await write(tester, 'Yes');
+        expect(lines.single.sent.last, 'write Yes after a1');
+      });
+
+      check('the same ones after “busy”', (tester) async {
+        await twoOpen(tester);
+        await write(tester, 'Yes');
+        lines.single
+          ..arrived()
+          ..say(const VoiceAnswer(ChatProblem('busy', 'Later.')))
+          ..end('x', whole: false);
+        await settle(tester);
+        await write(tester, 'Yes');
+        expect(lines.single.sent.last, 'write Yes after a1');
+      });
+
+      check('none while the next answer still comes', (tester) async {
+        await twoOpen(tester);
+        lines.single
+          ..asked('And Charge')
+          ..asks('q3');
+        await settle(tester);
+        await write(tester, 'Yes');
+        expect(lines.single.sent, ['write Yes']);
+      });
+
+      check('none after an answer that isn’t whole', (tester) async {
+        await twoOpen(tester);
+        lines.single
+          ..asked('And Charge')
+          ..end('a2', whole: false);
+        await settle(tester);
+        await write(tester, 'Yes');
+        expect(lines.single.sent, ['write Yes']);
+      });
+    });
+
+    check('no word does what can’t be undone, and the page says so',
+        (tester) async {
+      await start(tester);
+      lines.single
+        ..asked('Delete Sintel')
+        ..asks('q1', onlyButton: true)
+        ..end('a1');
+      await settle(tester);
+      expect(says('Only the button does it.'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp('say yes|said yes', caseSensitive: false)),
+        findsNothing,
+      );
+      await write(tester, 'Yes');
+      await tester.tap(find.byTooltip('Hang Up'));
+      await settle(tester);
+      // It can't have been done.
+      expect(says('it may have gone through'), findsNothing);
+      expect(button('Ask If It Went Through'), findsNothing);
     });
 
     check('the buttons come back when a message came to nothing',
