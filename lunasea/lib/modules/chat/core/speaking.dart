@@ -33,6 +33,13 @@ class Speaking {
     if (!_now) _change(true);
   }
 
+  /// The rest isn't played.
+  void hush() {
+    _quiet?.cancel();
+    _until = clock.now();
+    if (_now) _change(false);
+  }
+
   void _change(bool now) {
     _now = now;
     onChange(now);

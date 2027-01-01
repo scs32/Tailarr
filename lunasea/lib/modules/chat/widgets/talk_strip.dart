@@ -53,40 +53,45 @@ class TalkStrip extends StatelessWidget {
     final opening = talk.phase == TalkPhase.opening;
     final thinking = !opening && context.watch<ChatState>().busy;
     final closesAt = talk.closesAt;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LunaUI.DEFAULT_MARGIN_SIZE * 2,
-        vertical: LunaUI.MARGIN_SIZE_HALF,
-      ),
-      child: Row(
-        children: [
-          VoiceNebula(
-            size: 96.0,
-            loudness: () => talk.loudness.now,
-            thinking: opening || thinking,
-          ),
-          const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
-          Expanded(
-            child: closesAt != null
-                ? _Countdown(closesAt)
-                : opening
-                    ? _text(
-                        'Opening the line… What you say goes to OpenAI.',
-                        LunaColours.grey,
-                      )
-                    : talk.caption.isEmpty
-                        ? _text(
-                            'Talk now.',
-                            LunaColours.grey,
-                          )
-                        : _text(
-                            _lastWords(talk.caption),
-                            talk.captionIsMine
-                                ? LunaColours.accent
-                                : LunaColours.white,
-                          ),
-          ),
-        ],
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: talk.hush,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: LunaUI.DEFAULT_MARGIN_SIZE * 2,
+          vertical: LunaUI.MARGIN_SIZE_HALF,
+        ),
+        child: Row(
+          children: [
+            VoiceNebula(
+              size: 96.0,
+              loudness: () => talk.loudness.now,
+              thinking: opening || thinking,
+            ),
+            const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
+            Expanded(
+              child: closesAt != null
+                  ? _Countdown(closesAt)
+                  : opening
+                  ? _text(
+                      'Opening the line… What you say goes to OpenAI.',
+                      LunaColours.grey,
+                    )
+                  : talk.caption.isEmpty
+                  ? _text(
+                      talk.speaking ? 'Tap to interrupt' : 'Talk now.',
+                      LunaColours.grey,
+                    )
+                  : _text(
+                      _lastWords(talk.caption),
+                      talk.captionIsMine
+                          ? LunaColours.accent
+                          : LunaColours.white,
+                      below: talk.speaking ? 'Tap to interrupt' : null,
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -101,11 +106,23 @@ class TalkStrip extends StatelessWidget {
   }
 }
 
-Text _text(String text, Color color) => Text(
-      text,
-      maxLines: 3,
-      style: TextStyle(color: color, fontSize: LunaUI.FONT_SIZE_H3),
-    );
+Text _text(String text, Color color, {String? below}) => Text.rich(
+  TextSpan(
+    text: text,
+    children: [
+      if (below != null)
+        TextSpan(
+          text: '\n$below',
+          style: const TextStyle(
+            color: LunaColours.grey,
+            fontSize: LunaUI.FONT_SIZE_H4,
+          ),
+        ),
+    ],
+  ),
+  maxLines: 4,
+  style: TextStyle(color: color, fontSize: LunaUI.FONT_SIZE_H3),
+);
 
 /// The seconds until the line closes.
 class _Countdown extends StatefulWidget {
@@ -123,10 +140,7 @@ class _CountdownState extends State<_Countdown> {
   @override
   void initState() {
     super.initState();
-    _every = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => setState(() {}),
-    );
+    _every = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
   }
 
   @override

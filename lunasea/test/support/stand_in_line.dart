@@ -98,10 +98,20 @@ class Sound extends VoiceAudioIO {
   Future<void> captureInto(void Function(Uint8List pcm16) onChunk) async =>
       microphone = onChunk;
   @override
-  void feedPlayback(Uint8List pcm24) => played.add(pcm24);
+  bool get isPlaybackReady => true;
+  @override
+  bool feedPlayback(Uint8List pcm24) {
+    final plays = super.feedPlayback(pcm24);
+    if (plays) played.add(pcm24);
+    return plays;
+  }
+
+  @override
+  void toPlayer(Uint8List sound) {}
   @override
   Future<void> dispose() async {
     off = true;
+    flushPlayback();
     await ending?.future;
     order.add('off');
   }

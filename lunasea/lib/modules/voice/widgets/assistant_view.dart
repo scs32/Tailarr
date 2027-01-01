@@ -131,10 +131,25 @@ class _AssistantViewState extends State<AssistantView> {
   Widget _voiceIndicator(VoiceAssistantState state) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12.0),
-      child: VoiceNebula(
-        size: 120.0,
-        loudness: () => state.loudness.now,
-        thinking: state.activity == VoiceActivity.thinking,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: state.hush,
+        child: Column(
+          children: [
+            VoiceNebula(
+              size: 120.0,
+              loudness: () => state.loudness.now,
+              thinking: state.activity == VoiceActivity.thinking,
+            ),
+            Text(
+              state.activity == VoiceActivity.speaking ? 'Tap to interrupt' : '',
+              style: const TextStyle(
+                color: LunaColours.grey,
+                fontSize: LunaUI.FONT_SIZE_H4,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

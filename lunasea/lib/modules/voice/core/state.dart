@@ -524,7 +524,7 @@ class VoiceAssistantState extends LunaModuleState {
       case VoiceSound(:final sound):
         if (!_voiceActive) return;
         _beginReply();
-        _audio?.feedPlayback(sound);
+        if (!(_audio?.feedPlayback(sound) ?? false)) return;
         loudness.says(sound, _audio?.speaks ?? 24000);
         _setActivity(VoiceActivity.speaking);
       case VoiceInterrupted():
@@ -635,7 +635,11 @@ class VoiceAssistantState extends LunaModuleState {
         final gate = VoiceGate(audio.hears);
         await audio.captureInto((pcm) {
           loudness.hears(pcm, audio.hears);
-          final voice = gate.pass(pcm, answering: loudness.answers);
+          final voice = gate.pass(
+            pcm,
+            answering: loudness.answers,
+            deaf: audio.hearsItself,
+          );
           if (voice.isNotEmpty) _session?.hear(voice);
         });
       }
@@ -692,6 +696,15 @@ class VoiceAssistantState extends LunaModuleState {
     await _audio?.dispose();
     _audio = null;
     loudness.silence();
+    notifyListeners();
+  }
+
+  /// The person tapped while it talks: the rest of this answer isn't heard.
+  void hush() {
+    if (!_voiceActive || _activity != VoiceActivity.speaking) return;
+    _audio?.hush();
+    loudness.interrupted();
+    _setActivity(VoiceActivity.listening);
     notifyListeners();
   }
 
