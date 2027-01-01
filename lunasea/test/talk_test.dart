@@ -91,14 +91,24 @@ class Sound extends VoiceAudioIO {
   Sound({super.hears, super.speaks});
 
   static bool allowed = true;
+  static Completer<void>? asking;
+  static Completer<void>? starting;
   final List<Uint8List> played = [];
   void Function(Uint8List)? microphone;
-  bool off = false;
+  bool off = true;
 
   @override
-  Future<bool> ensureMicPermission() async => allowed;
+  Future<bool> ensureMicPermission() async {
+    await asking?.future;
+    return allowed;
+  }
+
   @override
-  Future<void> startPlayback() async {}
+  Future<void> startPlayback() async {
+    await starting?.future;
+    off = false;
+  }
+
   @override
   Future<void> captureInto(void Function(Uint8List pcm16) onChunk) async =>
       microphone = onChunk;
@@ -145,6 +155,7 @@ void main() {
     sounds.clear();
     screen.clear();
     Sound.allowed = true;
+    Sound.asking = Sound.starting = null;
     theVoice = () {
       lines.add(Line());
       return FoundVoice(lines.last);
@@ -426,6 +437,23 @@ void main() {
       expect(sounds.single.microphone, isNull);
       expect(talk(tester).phase, TalkPhase.off);
     });
+
+    for (final (what, set) in [
+      ('asks for the microphone', (Completer<void> it) => Sound.asking = it),
+      ('opens the speaker', (Completer<void> it) => Sound.starting = it),
+    ]) {
+      check('by hanging up while the phone still $what', (tester) async {
+        final it = Completer<void>();
+        set(it);
+        await start(tester);
+        await tester.tap(find.byTooltip('Hang Up'));
+        await settle(tester);
+        it.complete();
+        await settle(tester);
+        expect(lines.single.opened, isFalse);
+        expect(sounds.single.off, isTrue, reason: 'the speaker stays open');
+      });
+    }
 
     check('by the server when nobody talks, and one tap opens it again',
         (tester) async {

@@ -118,8 +118,12 @@ class TalkState extends LunaModuleState implements ChatLine {
         }
         return true;
       }
-      await audio.startPlayback();
-      if (life != _life) return true;
+      if (life == _life) await audio.startPlayback();
+      if (life != _life) {
+        // Hung up meanwhile, perhaps before the speaker was open.
+        await audio.dispose();
+        return true;
+      }
       _voice = voice..before = _chat.before;
       await voice.open();
       if (life != _life) return true;
