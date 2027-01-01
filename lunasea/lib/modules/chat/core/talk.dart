@@ -8,6 +8,7 @@ import 'package:lunasea/modules/chat/core/speaking.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/voice/core/find_voice.dart';
 import 'package:lunasea/modules/voice/core/loudness.dart';
+import 'package:lunasea/modules/voice/core/voice_gate.dart';
 import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
@@ -155,9 +156,11 @@ class TalkState extends LunaModuleState implements ChatLine {
       _listening = voice.events.listen(_on);
       await _inTurn(() async {
         if (life == _life) {
+          final gate = VoiceGate(voice.hears);
           await audio.captureInto((sound) {
             if (life == _life) loudness.hears(sound, voice.hears);
-            voice.hear(sound);
+            final said = gate.pass(sound, answering: loudness.answers);
+            if (said.isNotEmpty) voice.hear(said);
           });
         }
       });

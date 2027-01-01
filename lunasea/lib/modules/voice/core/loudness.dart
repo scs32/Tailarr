@@ -75,6 +75,9 @@ class Loudness {
     _heard = 0.0;
   }
 
+  /// The loudspeaker talks.
+  bool get answers => clock.now().isBefore(_saidUntil);
+
   double get now {
     final time = clock.now();
     while (_said.length > 1 && !_said.elementAt(1).at.isAfter(time)) {
