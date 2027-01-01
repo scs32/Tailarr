@@ -346,8 +346,12 @@ class RequestLibrary {
   final int? preselected;
   final String note;
 
-  int? chosen(int? picked) =>
-      options.any((one) => one.id == picked) ? picked : preselected;
+  /// Like [TailarrServerRequest.chosenQuality]: one that was [picked] and is
+  /// gone since isn't replaced by the default.
+  int? chosen(int? picked) {
+    if (picked == null) return preselected;
+    return options.any((one) => one.id == picked) ? picked : null;
+  }
 
   factory RequestLibrary.fromJson(Map<String, dynamic> json) => RequestLibrary(
         options: [

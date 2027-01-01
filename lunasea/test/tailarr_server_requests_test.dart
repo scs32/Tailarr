@@ -134,8 +134,9 @@ void main() {
 
   /// The messages at the edge of the screen have a time of their own.
   Future<void> end(WidgetTester tester) async {
-    await tester.pumpWidget(const SizedBox());
     await settle(tester, const Duration(seconds: 10));
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
   }
 
   group('the list', () {
@@ -215,7 +216,9 @@ void main() {
       await tap(tester, 'Approve');
       expect(sent(), isEmpty);
 
-      await tap(tester, 'Choose a quality');
+      // The first one. The banner below says it too.
+      await tester.tap(says('Choose a quality').first);
+      await settle(tester);
       await tap(tester, 'HD Stream');
       await tap(tester, 'Approve');
       expect(sent().single.body, {'quality_profile_id': 4});
@@ -261,6 +264,32 @@ void main() {
       await tap(tester, 'Kids');
       await tap(tester, 'Approve');
       expect(sent().single.body, {'quality_profile_id': 7, 'library': 2});
+      await end(tester);
+    });
+  });
+
+  group('the library', () {
+    testWidgets('a chosen one that is gone is not replaced by the default',
+        (tester) async {
+      queue = [waiting(more: libraries)];
+      await open(tester);
+      await tap(tester, 'Movies');
+      await tap(tester, 'Kids');
+      queue = [
+        waiting(more: {
+          'library': {
+            'options': [
+              {'id': 1, 'name': 'Movies', 'usable': true},
+            ],
+            'preselected_id': 1,
+            'note': '',
+          },
+        }),
+      ];
+      await settle(tester, const Duration(seconds: 11));
+      await tap(tester, 'Approve');
+      expect(sent(), isEmpty);
+      expect(says('Choose a library'), findsWidgets);
       await end(tester);
     });
   });
@@ -397,7 +426,7 @@ void main() {
   group('what became of it', () {
     Future<void> openAnswered(WidgetTester tester) async {
       await open(tester, const RequestsRoute());
-      await tap(tester, 'Answered');
+      await tester.tap(find.byIcon(Icons.downloading_rounded).first);
       await settle(tester, const Duration(seconds: 1));
     }
 

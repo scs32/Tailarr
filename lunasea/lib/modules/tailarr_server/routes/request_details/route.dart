@@ -108,7 +108,10 @@ class _State extends State<RequestDetailsRoute> with LunaScrollControllerMixin {
     final library = row.library?.chosen(_library);
     final whyNot = stale
         ? "We can't reach your server, so you can't answer right now."
-        : row.whyNot(quality);
+        : library == null && _library != null && row.library != null
+            ? 'The library you chose is gone. Choose a library, then you can '
+                'approve it.'
+            : row.whyNot(quality);
     return [
       _choice(
         title: 'Quality',
