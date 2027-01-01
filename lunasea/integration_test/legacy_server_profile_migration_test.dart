@@ -33,7 +33,7 @@ void main() {
       tailscaleEnabled: true,
       tailscaleIdentity: 'default',
       tailarrServerEnabled: true,
-      tailarrServerHost: 'https://tailarr.tail95fc29.ts.net',
+      tailarrServerHost: 'https://tailarr.tail44dd44.ts.net',
       gatewayManagedModules: ['tailarr'],
     );
     await LunaBox.profiles.update(LunaProfile.DEFAULT_PROFILE, legacy);
@@ -49,7 +49,7 @@ void main() {
     final migrated = LunaBox.profiles.read('Tailarr')!;
     expect(migrated.serverOwned, isTrue);
     // Config + node identity carried over untouched.
-    expect(migrated.tailarrServerHost, 'https://tailarr.tail95fc29.ts.net');
+    expect(migrated.tailarrServerHost, 'https://tailarr.tail44dd44.ts.net');
     expect(migrated.tailscaleIdentity, 'default');
     expect(migrated.gatewayManagedModules, contains('tailarr'));
 
@@ -85,9 +85,9 @@ void main() {
       'Apple Container',
       LunaProfile(
         tailscaleEnabled: true,
-        tailscaleIdentity: 'apple-container',
+        tailscaleIdentity: 'test-node',
         tailarrServerEnabled: true,
-        tailarrServerHost: 'https://tailarr.tail95fc29.ts.net',
+        tailarrServerHost: 'https://tailarr.tail44dd44.ts.net',
       ),
     );
 
@@ -109,7 +109,7 @@ void main() {
         tailscaleEnabled: true,
         tailscaleIdentity: 'default',
         tailarrServerEnabled: true,
-        tailarrServerHost: 'https://tailarr.tail95fc29.ts.net',
+        tailarrServerHost: 'https://tailarr.tail44dd44.ts.net',
       ),
     );
     LunaSeaDatabase.ENABLED_PROFILE.update(LunaProfile.DEFAULT_PROFILE);

@@ -8,7 +8,7 @@ import 'package:lunasea/modules/settings/core/share_configuration.dart';
 void main() {
   test('invite payload round-trips through encode/decode', () {
     final invite = SharedModuleConfiguration.invite(
-      serverHost: 'https://tailarr.tail95fc29.ts.net',
+      serverHost: 'https://tailarr.tail44dd44.ts.net',
       enrollKey: 'tskey-auth-kFAKEFAKE-fakefakefakefakefakefakefake',
     );
     expect(invite.isInvite, isTrue);
@@ -20,7 +20,7 @@ void main() {
     expect(decoded, isNotNull);
     expect(decoded!.isInvite, isTrue);
     expect(decoded.module, LunaModule.TAILARR_SERVER);
-    expect(decoded.host, 'https://tailarr.tail95fc29.ts.net');
+    expect(decoded.host, 'https://tailarr.tail44dd44.ts.net');
     expect(
       decoded.enrollKey,
       'tskey-auth-kFAKEFAKE-fakefakefakefakefakefakefake',
@@ -29,7 +29,7 @@ void main() {
 
   test('invite carries an optional server display name', () {
     final invite = SharedModuleConfiguration.invite(
-      serverHost: 'https://tailarr.tail95fc29.ts.net',
+      serverHost: 'https://tailarr.tail44dd44.ts.net',
       enrollKey: 'tskey-auth-kFAKE',
       serverName: 'Living Room',
     );
@@ -40,7 +40,7 @@ void main() {
 
     // Absent name decodes empty (older admin builds / servers).
     final noName = SharedModuleConfiguration.invite(
-      serverHost: 'https://tailarr.tail95fc29.ts.net',
+      serverHost: 'https://tailarr.tail44dd44.ts.net',
       enrollKey: 'tskey-auth-kFAKE',
     );
     expect(

@@ -101,7 +101,7 @@ class _Filterer {
   // Null-safe predicates: `monitored`/`hasFile`/`movieFile` are nullable on the
   // wire; force-unwrapping them crashed the whole catalogue when a version-
   // skewed/hostile server omitted a field. Treat absent as false.
-  // See docs/security-audit-2026-07-28.md (H3).
+  // See the security review of July 28, 2026 (H3).
   List<RadarrMovie> _monitored(List<RadarrMovie> movies) =>
       movies.where((movie) => movie.monitored == true).toList();
   List<RadarrMovie> _unmonitored(List<RadarrMovie> movies) =>

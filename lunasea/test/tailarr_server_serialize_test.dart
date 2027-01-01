@@ -116,7 +116,7 @@ class _ErrorAdapter implements HttpClientAdapter {
 }
 
 TailarrServerAPI _apiWith(HttpClientAdapter adapter) {
-  final api = TailarrServerAPI(host: 'https://ctrl.tail600657.ts.net/');
+  final api = TailarrServerAPI(host: 'https://ctrl.tail33cc33.ts.net/');
   api.httpClient.httpClientAdapter = adapter;
   return api;
 }

@@ -13,7 +13,7 @@ void main() {
       final visible = AssistantView.visibleMessages([
         VoiceMessage(VoiceRole.system,
             'Connecting to Gemini Live and the Tailarr MCP…'),
-        VoiceMessage(VoiceRole.system, 'Connected as: You are Stephen (admin)'),
+        VoiceMessage(VoiceRole.system, 'Connected as: You are Alex (admin)'),
         VoiceMessage(
             VoiceRole.system, 'Tools available: whoami, search_library'),
         VoiceMessage(VoiceRole.system, 'Listening… speak, and tap the mic.'),

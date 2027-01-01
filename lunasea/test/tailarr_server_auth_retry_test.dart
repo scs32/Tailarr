@@ -86,7 +86,7 @@ Dio _dioWith({
   List<Duration>? sleeps,
 }) {
   final dio = Dio(BaseOptions(
-    baseUrl: 'https://ctrl.tail600657.ts.net/',
+    baseUrl: 'https://ctrl.tail33cc33.ts.net/',
     // Mirror the real client: 401/403 arrive as responses, not exceptions.
     validateStatus: (status) => status != null && status < 500,
   ))
@@ -233,7 +233,7 @@ void main() {
       // Dio().fetch(options), and options must carry validateStatus so a repeat
       // 401 is a Response the loop can inspect, not a thrown DioException that
       // would abort the storm budget after one try.
-      final api = TailarrServerAPI(host: 'https://ctrl.tail600657.ts.net/');
+      final api = TailarrServerAPI(host: 'https://ctrl.tail33cc33.ts.net/');
       final vs = api.httpClient.options.validateStatus;
       expect(vs(401), isTrue);
       expect(vs(403), isTrue);
@@ -243,7 +243,7 @@ void main() {
       final res = await fresh.fetch(RequestOptions(
         path: 'api/pods',
         method: 'GET',
-        baseUrl: 'https://ctrl.tail600657.ts.net/',
+        baseUrl: 'https://ctrl.tail33cc33.ts.net/',
         validateStatus: (s) => s != null && s < 500,
       ));
       expect(res.statusCode, 401); // a Response — did NOT throw

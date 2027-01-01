@@ -10,11 +10,11 @@
 # Usage:
 #   TS_AUTHKEY=tskey-auth-... ./tool/ts_background_resume.sh [sim-udid] [server-host]
 #
-# Defaults: sim = e2e-iphone, server = https://tailarr.tail074f8b.ts.net
+# Defaults: sim = e2e-iphone, server = https://tailarr.tail11aa11.ts.net
 set -uo pipefail
 
 SIM="${1:-C8FA7CB6-08A8-4597-B135-4AB2E393C5DC}"
-SERVER_HOST="${2:-https://tailarr.tail074f8b.ts.net}"
+SERVER_HOST="${2:-https://tailarr.tail11aa11.ts.net}"
 : "${TS_AUTHKEY:?set TS_AUTHKEY to a tskey-auth- enrollment key}"
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"

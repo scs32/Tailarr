@@ -6,7 +6,7 @@ import 'package:lunasea/database/tables/notifications.dart';
 /// migration and purge, shared by the dart:io plugin AND the web stub so both
 /// platforms clean up the config keys + inbox rows on a profile rename/delete.
 /// The file-backed shared-state slice is dart:io-only and handled separately by
-/// the io implementation. See docs/security-audit-2026-07-28.md (H4/L1).
+/// the io implementation. See the security review of July 28, 2026 (H4/L1).
 class NtfyHiveMigration {
   NtfyHiveMigration._();
 

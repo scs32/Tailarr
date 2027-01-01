@@ -15,7 +15,7 @@ class LunaConfig {
     //   2. snapshot the live config;
     //   3. apply; and on ANY failure (incl. "no usable profile") roll the
     //      snapshot BACK instead of resetting to defaults.
-    // See docs/security-audit-2026-07-28.md (H1).
+    // See the security review of July 28, 2026 (H1).
     final Map<String, dynamic> config = _parseAndValidate(data);
     // Snapshot BEFORE any mutation. If the snapshot itself can't be trusted
     // (see _snapshot), it throws here and nothing is touched.
@@ -56,7 +56,7 @@ class LunaConfig {
       // deliberately absent from the export (H2). Carry THIS device's current
       // values forward for any profile that still exists so restoring your own
       // device's backup doesn't drop live notifications until the gateway
-      // re-mints them. See docs/security-audit-2026-07-28.md (H2).
+      // re-mints them. See the security review of July 28, 2026 (H2).
       await _restoreLocalTokens(snapshot);
       await LunaDatabase().flushConfig();
     } catch (error, stack) {
@@ -96,7 +96,7 @@ class LunaConfig {
     // box.export() swallows any toJson error and returns [] — a silently-empty
     // snapshot would "roll back" to an empty database. Verify each captured box
     // matches its live entry count and abort BEFORE clearing if any under-
-    // captured, so nothing is lost. See docs/security-audit-2026-07-28.md (H1).
+    // captured, so nothing is lost. See the security review of July 28, 2026 (H1).
     final profiles = _captureBox(LunaBox.profiles);
     final indexers = _captureBox(LunaBox.indexers);
     final externalModules = _captureBox(LunaBox.externalModules);
@@ -201,7 +201,7 @@ class LunaConfig {
     //     controller /api/* call — re-minted via Quick Connect on restore
     //     (H2, 2026-07-28).
     // The ntfy bearer + APNs push token are stripped at the notifications-table
-    // layer (blockedFromImportExport). See docs/security-audit-2026-07-28.md.
+    // layer (blockedFromImportExport). See the security review of July 28, 2026.
     final profiles = LunaBox.profiles.export();
     for (final profile in profiles) {
       profile['tailscaleAuthKey'] = '';

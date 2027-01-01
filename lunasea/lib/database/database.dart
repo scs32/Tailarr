@@ -158,7 +158,7 @@ class LunaDatabase {
   /// The boxes a config backup/restore actually repopulates. The inbox
   /// (notifications), logs, and alerts are deliberately NOT here — they aren't
   /// in a backup, so clearing them on restore would lose live state (e.g. the
-  /// notification inbox). See docs/security-audit-2026-07-28.md (H1).
+  /// notification inbox). See the security review of July 28, 2026 (H1).
   static const List<LunaBox> configBoxes = [
     LunaBox.profiles,
     LunaBox.indexers,

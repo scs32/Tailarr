@@ -129,7 +129,7 @@ class SonarrState extends LunaModuleState {
           // Skip id-less entries instead of force-unwrapping: a single series
           // missing `id` on a version-skewed/hostile server would otherwise
           // throw here and PERMANENTLY poison this future — every Sonarr screen
-          // dead, retry re-crashes. See docs/security-audit-2026-07-28.md (H3).
+          // dead, retry re-crashes. See the security review of July 28, 2026 (H3).
           for (SonarrSeries s in series)
             if (s.id != null) s.id!: s,
         };

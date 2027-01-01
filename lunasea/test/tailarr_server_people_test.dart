@@ -6,9 +6,9 @@ import 'package:lunasea/api/tailarr_server/models.dart';
 // Fixtures captured verbatim from a live tailarr-server v0.20.0
 // (2026-07-22) — the shapes the people-model UI codes against.
 const _v20WithPerson =
-    '{"configured": true, "error": null, "users": [{"id": "ncELdc4di521CNTRL", '
-    '"hostname": "tailarr-app-Apple-Container-b8tb9c", "nickname": "", '
-    '"os": "iOS", "last_seen": "2026-07-22T00:58:48Z", "ip": "100.87.160.64", '
+    '{"configured": true, "error": null, "users": [{"id": "nTEST00001CNTRL", '
+    '"hostname": "tailarr-app-Test-Phone-a1b2c3", "nickname": "", '
+    '"os": "iOS", "last_seen": "2026-07-22T00:58:48Z", "ip": "100.64.1.7", '
     '"can": ["server"]}], "people": [{"id": "907e201a", '
     '"name": "Claude Renamed", "badges": ["heresphere"], '
     '"created": 1784763276, "devices": []}], '
@@ -16,9 +16,9 @@ const _v20WithPerson =
 
 // Pre-0.19.0 servers: flat machine list, no `people` key at all.
 const _legacy =
-    '{"configured": true, "error": null, "users": [{"id": "ncELdc4di521CNTRL", '
-    '"hostname": "tailarr-app-Apple-Container-b8tb9c", "nickname": "", '
-    '"os": "iOS", "last_seen": "2026-07-22T00:58:48Z", "ip": "100.87.160.64", '
+    '{"configured": true, "error": null, "users": [{"id": "nTEST00001CNTRL", '
+    '"hostname": "tailarr-app-Test-Phone-a1b2c3", "nickname": "", '
+    '"os": "iOS", "last_seen": "2026-07-22T00:58:48Z", "ip": "100.64.1.7", '
     '"can": ["server"]}], "services": ["heresphere", "server"]}';
 
 void main() {
@@ -41,7 +41,7 @@ void main() {
       // The old flat list is now the unassigned bucket.
       expect(users.users, hasLength(1));
       expect(users.users.first.hostname,
-          'tailarr-app-Apple-Container-b8tb9c');
+          'tailarr-app-Test-Phone-a1b2c3');
       expect(users.users.first.can, ['server']);
     });
 

@@ -55,7 +55,7 @@ void main() {
     test('a configured Tailarr Server module is sufficient', () {
       final p = _profile(
         serverEnabled: true,
-        serverHost: 'https://tailarr.tail600657.ts.net',
+        serverHost: 'https://tailarr.tail33cc33.ts.net',
       );
       expect(
         ServerDrivenConnection.hasServerGrantListFor(p, servicesSynced: false),
@@ -99,7 +99,7 @@ void main() {
     test('server badge via an enabled Tailarr Server module → shown', () {
       final p = _profile(
         serverEnabled: true,
-        serverHost: 'https://tailarr.tail600657.ts.net',
+        serverHost: 'https://tailarr.tail33cc33.ts.net',
       );
       expect(
         ServerDrivenConnection.hidesRawServiceAdminFor(p, servicesSynced: false),

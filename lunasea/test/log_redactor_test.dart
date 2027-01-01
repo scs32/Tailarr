@@ -10,7 +10,7 @@ void main() {
   group('LogRedactor.scrub', () {
     test('redacts an apikey query parameter (Arr / Tautulli / SABnzbd)', () {
       const raw = 'DioException [connection error]: uri = '
-          'https://radarr.tail600657.ts.net/api/v3/movie?apikey=abc123SECRET&pageSize=20';
+          'https://radarr.tail33cc33.ts.net/api/v3/movie?apikey=abc123SECRET&pageSize=20';
       final out = LogRedactor.scrub(raw);
       expect(out.contains('abc123SECRET'), isFalse);
       expect(out.contains('apikey=<redacted>'), isTrue);
@@ -28,7 +28,7 @@ void main() {
 
     test("redacts NZBGet's user:password path credentials", () {
       const raw = 'HttpException connecting to '
-          'http://box.tail600657.ts.net:6789/nzbadmin:s3cretPass/jsonrpc/';
+          'http://box.tail33cc33.ts.net:6789/nzbadmin:s3cretPass/jsonrpc/';
       final out = LogRedactor.scrub(raw);
       expect(out.contains('s3cretPass'), isFalse);
       expect(out.contains('nzbadmin'), isFalse);
@@ -61,7 +61,7 @@ void main() {
         () {
       // The proxy 502 line the user screenshotted carries no secret.
       const clean = 'HttpException: Proxy failed to establish tunnel '
-          '(502 Bad Gateway), uri = //radarr.tail600657.ts.net:443';
+          '(502 Bad Gateway), uri = //radarr.tail33cc33.ts.net:443';
       expect(LogRedactor.scrub(clean), clean);
       expect(LogRedactor.scrub('An Error Has Occurred'), 'An Error Has Occurred');
     });

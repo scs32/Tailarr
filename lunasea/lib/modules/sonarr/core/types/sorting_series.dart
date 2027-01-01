@@ -313,6 +313,6 @@ extension on SonarrSeries {
   /// Null-safe alphabetical sort key. `sortTitle` is nullable on the wire; a
   /// version-skewed/hostile server that omits it would otherwise crash the
   /// whole catalogue during sort. Falls back to `title`, then empty.
-  /// See docs/security-audit-2026-07-28.md (H3).
+  /// See the security review of July 28, 2026 (H3).
   String get sonarrSortKey => (sortTitle ?? title ?? '').toLowerCase();
 }

@@ -10,7 +10,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 ///
 /// ## Why this exists
 ///
-/// A tailnet host (`sonarr.tail95fc29.ts.net`) resolves ONLY through the
+/// A tailnet host (`sonarr.tail44dd44.ts.net`) resolves ONLY through the
 /// embedded userspace node. The app's own HTTP traffic reaches it because
 /// `TailscaleHttpOverrides` rewrites `findProxy` to the node's local CONNECT
 /// proxy — but `HttpOverrides` captures `dart:io HttpClient` **inside this

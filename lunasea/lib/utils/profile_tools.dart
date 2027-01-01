@@ -78,7 +78,7 @@ class LunaProfileTools {
   /// falls back to the host-derived name. On a collision it appends the
   /// tailnet label, then a number — so two servers sharing a display name
   /// (e.g. both "Home") still get distinct profiles ("Home", "Home
-  /// (tail95fc29)", "Home 2").
+  /// (tail44dd44)", "Home 2").
   static String serverProfileName(String host, {String? preferredName}) {
     final trimmed = preferredName?.trim() ?? '';
     final base = trimmed.isNotEmpty ? trimmed : serverProfileBaseName(host);
@@ -571,7 +571,7 @@ class LunaProfileTools {
     // Per-profile notification state is keyed by name — purge it so the deleted
     // profile's ntfy/push credentials don't stay live (the NSE fetches every
     // slice) and a later same-named profile can't adopt its inbox/creds.
-    // See docs/security-audit-2026-07-28.md (H4).
+    // See the security review of July 28, 2026 (H4).
     await LunaNtfy().purgeProfileName(profile);
 
     // The deleted profile's node state is orphaned — remove it. Best
@@ -610,7 +610,7 @@ class LunaProfileTools {
     // Per-profile notification state is keyed by name — migrate it BEFORE the
     // switch so the renamed profile keeps its subscription/inbox/push instead
     // of orphaning the old creds (a non-server profile can hold gateway-
-    // configured notifications). See docs/security-audit-2026-07-28.md (L1).
+    // configured notifications). See the security review of July 28, 2026 (L1).
     await LunaNtfy().migrateProfileName(oldProfile, newProfile);
     _changeTo(newProfile);
 

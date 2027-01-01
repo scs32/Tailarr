@@ -153,7 +153,7 @@ class _State extends State<NotificationsRoute> with LunaScrollControllerMixin {
     // so a global clear would destroy other profiles' notifications, and their
     // ids would be recorded as dismissed against the wrong (active) slice,
     // resurrecting them unread on the next sync. See
-    // docs/security-audit-2026-07-28.md (M1).
+    // the security review of July 28, 2026 (M1).
     final active = LunaSeaDatabase.ENABLED_PROFILE.read();
     final keys = LunaBox.notifications.keys
         .where((k) => LunaBox.notifications.read(k)?.matchesProfile(active) ?? false)
@@ -165,7 +165,7 @@ class _State extends State<NotificationsRoute> with LunaScrollControllerMixin {
       for (final k in keys) LunaBox.notifications.read(k)!.id,
     ];
     // Pin dismissals to the captured profile so a switch mid-clear can't record
-    // them against another slice. See docs/security-audit-2026-07-28.md (M1).
+    // them against another slice. See the security review of July 28, 2026 (M1).
     await LunaNtfy().recordDismissed(ids, profile: active);
     for (final k in keys) await LunaBox.notifications.delete(k);
 

@@ -5,11 +5,11 @@ void main() {
   group('NtfySubscription.parse', () {
     test('parses the server handout JSON', () {
       final sub = NtfySubscription.parse(
-        '{"url": "https://ntfy.taila06ea9.ts.net/", "token": "tk_abc123", '
+        '{"url": "https://ntfy.tail22bb22.ts.net/", "token": "tk_abc123", '
         '"topics": ["tlr-ops", "tlr-media-sonarr"]}',
       );
       expect(sub, isNotNull);
-      expect(sub!.url, 'https://ntfy.taila06ea9.ts.net');
+      expect(sub!.url, 'https://ntfy.tail22bb22.ts.net');
       expect(sub.token, 'tk_abc123');
       expect(sub.topics, ['tlr-ops', 'tlr-media-sonarr']);
     });

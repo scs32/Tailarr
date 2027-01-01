@@ -64,7 +64,7 @@ class JellyfinSelf {
   /// "no Jellyfin access"-class error. The module hides. Matched narrowly so an
   /// incidental "access" substring (e.g. "cannot access upstream") can't
   /// authoritatively disable a working module — an unrecognized refusal falls
-  /// through to "preserve stored state". See docs/security-audit-2026-07-28.md.
+  /// through to "preserve stored state". See the security review of July 28, 2026.
   bool get hasNoAccess =>
       !ok &&
       !isUnavailable &&

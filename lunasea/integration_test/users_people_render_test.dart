@@ -15,7 +15,7 @@ import 'package:lunasea/core.dart';
 import 'package:lunasea/main.dart';
 import 'package:lunasea/router/router.dart';
 
-// Captured from https://tailarr.tail95fc29.ts.net (server v0.22.x),
+// Captured from https://tailarr.tail44dd44.ts.net (server v0.22.x),
 // trimmed to the reported entries; "gateway"/"schema_hint" simulate keys
 // added after build 11's contract — decoding must tolerate them.
 const _livePayload = '''
@@ -25,17 +25,17 @@ const _livePayload = '''
   "gateway": true,
   "schema_hint": {"future": ["unknown", "keys"]},
   "people": [
-    {"id": "aa11", "name": "Keith", "badges": ["radarr", "sonarr"],
+    {"id": "aa11", "name": "Robin", "badges": ["radarr", "sonarr"],
      "created": 1784000000, "devices": []},
-    {"id": "bb22", "name": "Lindsay", "badges": ["sonarr"],
+    {"id": "bb22", "name": "Sam", "badges": ["sonarr"],
      "created": 1784000001, "devices": [
-       {"id": "nLIND1", "hostname": "tailarr-app", "nickname": "",
+       {"id": "nSAM1", "hostname": "tailarr-app", "nickname": "",
         "os": "iOS", "last_seen": "2026-07-22T20:00:00Z",
         "ip": "100.101.102.103", "can": ["sonarr"]}]},
-    {"id": "cc33", "name": "Stephen",
+    {"id": "cc33", "name": "Alex",
      "badges": ["jellyfin", "nzbget", "plex", "radarr", "server", "sonarr"],
      "created": 1784000002, "devices": [
-       {"id": "nSTEV1", "hostname": "tailarr-app-Mini-VM-r03c3u",
+       {"id": "nALEX1", "hostname": "tailarr-app-Test-Phone-d4e5f6",
         "nickname": "", "os": "iOS", "last_seen": "",
         "ip": "", "can": ["jellyfin", "nzbget", "plex", "radarr",
                           "server", "sonarr"]}]}
@@ -73,13 +73,13 @@ void main() {
     // Let the fetch + render settle.
     for (int i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 250));
-      if (find.text('Keith', findRichText: true).evaluate().isNotEmpty) break;
+      if (find.text('Robin', findRichText: true).evaluate().isNotEmpty) break;
     }
 
     // The person-centric view — NOT the legacy list, NOT an empty state.
-    expect(find.text('Keith', findRichText: true), findsOneWidget);
-    expect(find.text('Lindsay', findRichText: true), findsOneWidget);
-    expect(find.text('Stephen', findRichText: true), findsOneWidget);
+    expect(find.text('Robin', findRichText: true), findsOneWidget);
+    expect(find.text('Sam', findRichText: true), findsOneWidget);
+    expect(find.text('Alex', findRichText: true), findsOneWidget);
     expect(find.textContaining('radarr', findRichText: true), findsWidgets);
     expect(find.text('No User Devices Found'), findsNothing);
     expect(find.text('No Users Found'), findsNothing);
