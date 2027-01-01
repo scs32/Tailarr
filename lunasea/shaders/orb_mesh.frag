@@ -72,8 +72,15 @@ void main() {
   vec2 p = (frag - center) / radius; // sphere space, unit disc
   float r2 = dot(p, p);
 
-  vec3 col = vec3(0.0);
-  float alpha = 0.0;
+  // The glow around the sphere. It's gone before the nearest edge of the canvas:
+  // a wider one is cut off there, and that shows as a square.
+  float edge = baseR / radius;
+  float glow = 1.0 - smoothstep(1.0, edge, sqrt(r2));
+  float glowAlpha = glow * glow * (0.14 + 0.16 * uIntensity);
+  vec4 under = vec4(mix(kAccent, kBlue, 0.15) * glowAlpha, glowAlpha);
+
+  // Premultiplied output.
+  fragColor = under;
 
   if (r2 <= 1.0) {
     float z = sqrt(max(1.0 - r2, 0.0));
@@ -119,17 +126,8 @@ void main() {
     surf += kAccent * fres * 0.45;         // rim glow
     surf *= (1.0 + 0.35 * uIntensity);     // brighten when active
 
-    col = surf;
-    alpha = smoothstep(1.0, 0.975, r2);
-  } else {
-    // Soft outer glow ring beyond the sphere.
-    float d = sqrt(r2);
-    float glow = smoothstep(1.55, 1.0, d);
-    float a = glow * (0.10 + 0.13 * uIntensity);
-    col = mix(kAccent, kBlue, 0.15) * a;
-    alpha = a;
+    // The rim is soft, and the glow shows through it.
+    float cover = 1.0 - smoothstep(0.975, 1.0, r2);
+    fragColor = mix(under, vec4(min(surf, vec3(1.0)), 1.0), cover);
   }
-
-  // Premultiplied output.
-  fragColor = vec4(col * alpha, alpha);
 }

@@ -22,6 +22,7 @@ import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_credentials.dart';
 import 'package:lunasea/modules/voice/routes/voice/route.dart';
+import 'package:lunasea/modules/voice/widgets/heard_bars.dart';
 import 'package:lunasea/router/router.dart';
 import 'package:lunasea/router/routes/dashboard.dart';
 import 'package:lunasea/widgets/pages/first_run_landing.dart';
@@ -160,6 +161,34 @@ void main() {
       expect(sounds.single.played, [tone(100)]);
       await settle(tester, const Duration(seconds: 1));
       expect(screen, [true]);
+    });
+
+    check('the bars move with what the microphone hears, until it’s off',
+        (tester) async {
+      double middle() => tester
+          .getSize(
+            find.descendant(
+              of: find.byType(HeardBars),
+              matching: find.byType(AnimatedContainer),
+            ).at(2),
+          )
+          .height;
+      await start(tester);
+      expect(middle(), 4.0);
+      sounds.single.microphone!(tone(50));
+      await settle(tester);
+      expect(middle(), greaterThan(20.0));
+      sounds.single.microphone!(tone(50, loud: false));
+      await settle(tester);
+      expect(middle(), 4.0);
+      sounds.single.microphone!(tone(50));
+      final state = talk(tester);
+      await tester.tap(find.byTooltip('Hang Up'));
+      await settle(tester);
+      expect(find.byType(HeardBars), findsNothing);
+      // One last piece that was still on its way.
+      sounds.single.microphone!(tone(50));
+      expect(state.heard.value, 0.0);
     });
 
     check('what was understood and its answer are in the conversation',

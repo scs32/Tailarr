@@ -77,7 +77,7 @@ class _ChatHomeState extends State<ChatHome> {
       children: [
         if (state.whyNot.isNotEmpty && state.whyNot != _dismissed)
           LunaBanner(
-            headerText: 'No Conversation Yet',
+            headerText: 'The New Conversation Isn’t On Yet',
             bodyText: '${state.whyNot} The voice assistant works as before.',
             dismissCallback: () => setState(() => _dismissed = state.whyNot),
           ),

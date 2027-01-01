@@ -5,6 +5,7 @@ import 'package:lunasea/core.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/talk.dart';
 import 'package:lunasea/modules/voice/widgets/assistant_orb.dart';
+import 'package:lunasea/modules/voice/widgets/heard_bars.dart';
 
 /// Between the conversation and the line to write in: the voice, while
 /// somebody talks with it, and why it stopped.
@@ -91,6 +92,10 @@ class TalkStrip extends StatelessWidget {
                                 : LunaColours.white,
                           ),
           ),
+          if (!opening) ...[
+            const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
+            HeardBars(talk.heard),
+          ],
         ],
       ),
     );
