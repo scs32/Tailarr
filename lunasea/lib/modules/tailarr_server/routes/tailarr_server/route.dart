@@ -130,8 +130,47 @@ class _State extends State<TailarrServerRoute> with LunaScrollControllerMixin {
       );
     return LunaListViewBuilder(
       controller: scrollController,
-      itemCount: pods.length,
-      itemBuilder: (context, index) => _podTile(pods[index]),
+      itemCount: pods.length + 1,
+      itemBuilder: (context, index) =>
+          index == 0 ? _requests() : _podTile(pods[index - 1]),
+    );
+  }
+
+  /// What people asked for. Nothing on a server that doesn't have it yet.
+  Widget _requests() {
+    return TailarrServerView<TailarrServerRequests>.part(
+      load: (api) => api.getWaitingRequests(),
+      waiting: _requestsTile('…'),
+      builder: (context, requests, _) {
+        final count = requests.rows.where((row) => row.needsAnswer).length;
+        return _requestsTile(
+          count == 0
+              ? 'Nothing waits for your answer'
+              : count == 1
+                  ? '1 waits for your answer'
+                  : '$count wait for your answer',
+          waiting: count > 0,
+        );
+      },
+    );
+  }
+
+  Widget _requestsTile(String text, {bool waiting = false}) {
+    return LunaBlock(
+      title: 'Requests',
+      body: [
+        TextSpan(
+          text: text,
+          style: waiting
+              ? const TextStyle(
+                  color: LunaColours.orange,
+                  fontWeight: LunaUI.FONT_WEIGHT_BOLD,
+                )
+              : null,
+        ),
+      ],
+      trailing: const LunaIconButton(icon: Icons.movie_filter_rounded),
+      onTap: TailarrServerRoutes.REQUESTS.go,
     );
   }
 
