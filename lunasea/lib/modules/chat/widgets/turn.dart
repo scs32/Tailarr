@@ -212,38 +212,78 @@ class _Note extends StatelessWidget {
 class ChatPosters extends StatelessWidget {
   const ChatPosters(this.cards, {super.key});
 
-  static const _width = 116.0;
-
   final List<ChatCard> cards;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: _width / LunaGridBlock.CHILD_ASPECT_RATIO + 24.0,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: LunaUI.MARGIN_SIZE_HALF),
-        itemCount: cards.length,
-        itemBuilder: (context, index) {
-          final card = cards[index];
-          final series = card.type == 'series';
-          return SizedBox(
-            width: _width,
-            child: LunaGridBlock(
-              key: ValueKey('card $index ${card.title}'),
-              title: card.title,
-              subtitle: TextSpan(
-                text: [
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: LunaUI.MARGIN_SIZE_HALF),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [for (final card in cards) ChatPoster(card)],
+      ),
+    );
+  }
+}
+
+/// ⚠️ Not a [LunaGridBlock]: there a long title is pushed sideways to read it,
+/// and here that moves the whole row.
+class ChatPoster extends StatelessWidget {
+  const ChatPoster(this.card, {super.key});
+
+  static const _width = 104.0;
+
+  final ChatCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final series = card.type == 'series';
+    return LunaCard(
+      context: context,
+      margin: LunaUI.MARGIN_HALF,
+      child: Padding(
+        padding: LunaUI.MARGIN_HALF,
+        child: SizedBox(
+          width: _width,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LunaNetworkImage(
+                context: context,
+                url: card.poster ?? '',
+                width: _width,
+                height: _width * 1.5,
+                placeholderIcon:
+                    series ? Icons.live_tv_rounded : Icons.movie_rounded,
+              ),
+              const SizedBox(height: LunaUI.MARGIN_SIZE_HALF),
+              Text(
+                // Always as high as two lines, so all cards are the same.
+                '${card.title}\n',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: LunaColours.white,
+                  fontSize: LunaUI.FONT_SIZE_H3,
+                  fontWeight: LunaUI.FONT_WEIGHT_BOLD,
+                ),
+              ),
+              Text(
+                [
                   if (card.year != null) '${card.year}',
                   if (card.type != null) series ? 'Series' : 'Movie',
                 ].join(LunaUI.TEXT_BULLET.pad()),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: LunaColours.grey,
+                  fontSize: LunaUI.FONT_SIZE_H4,
+                ),
               ),
-              posterUrl: card.poster,
-              posterPlaceholderIcon:
-                  series ? Icons.live_tv_rounded : Icons.movie_rounded,
-            ),
-          );
-        },
+            ],
+          ),
+        ),
       ),
     );
   }

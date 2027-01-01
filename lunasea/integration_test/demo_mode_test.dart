@@ -85,6 +85,8 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Send'));
       FocusManager.instance.primaryFocus?.unfocus();
+      // Otherwise the next text finds no keyboard, and is lost.
+      tester.binding.focusedEditable = null;
       await live(tester, const Duration(seconds: 1));
     }
 
@@ -100,7 +102,7 @@ void main() {
     await picture(tester, 'chat-1-start');
     await ask('What can we watch tonight?');
     await answered();
-    expect(find.text('Cosmos Laundromat', findRichText: true), findsWidgets);
+    expect(find.textContaining('Cosmos Laundromat\n'), findsWidgets);
     await picture(tester, 'chat-2-posters');
 
     await ask('Can we get Sprite Fright and Charge?');

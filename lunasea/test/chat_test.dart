@@ -249,13 +249,19 @@ void main() {
         })
         ..end('a1');
       await settle(tester);
-      final cards = tester
-          .widgetList<LunaGridBlock>(find.byType(LunaGridBlock))
-          .toList();
-      expect([for (final one in cards) one.title], ['The Example', 'The Series']);
+      final cards =
+          tester.widgetList<ChatPoster>(find.byType(ChatPoster)).toList();
       expect(
-        [for (final one in cards) one.posterUrl],
-        ['https://pictures.example.com/1.jpg', null],
+        [for (final one in cards) one.card.title],
+        ['The Example', 'The Series'],
+      );
+      expect(
+        [
+          for (final one in tester
+              .widgetList<FadeInImage>(find.byType(FadeInImage)))
+            '${one.image}',
+        ],
+        [contains('https://pictures.example.com/1.jpg')],
       );
       expect(says('1999'), findsOneWidget);
     });
@@ -899,7 +905,7 @@ void main() {
       await tester.tap(button('Can we get Sprite Fright?'));
       await settle(tester, const Duration(seconds: 5));
       expect(says('Sprite Fright (2021) isn’t here yet.'), findsOneWidget);
-      expect(find.byType(LunaGridBlock), findsOneWidget);
+      expect(find.byType(ChatPoster), findsOneWidget);
 
       await write(tester, 'Yes please');
       await settle(tester, const Duration(seconds: 5));
