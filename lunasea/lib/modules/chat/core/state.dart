@@ -548,12 +548,10 @@ class ChatState extends LunaModuleState {
       card.note = made.text;
     }
     await _ends(conversation);
-    // ⚠️ Not while another tap is on its way: a look ends its question.
     if (tap != null &&
         !over &&
         heard.info == null &&
-        conversation == _current &&
-        !card.isTapping) {
+        conversation == _current) {
       await lookAgain(turn, soon: true);
     }
   }
@@ -600,6 +598,8 @@ class ChatState extends LunaModuleState {
     final card = turn.info;
     if (card == null || card.info.look == null || _gone) return;
     if (!conversation.turns.contains(turn)) return;
+    // ⚠️ A look ends the question of a tap that is on its way. The last tap
+    // looks for all of them.
     if (card.isTapping || _looks.containsKey(card) && !asked && !soon) return;
     final look = _Look();
     _looks.remove(card)?.stop();
