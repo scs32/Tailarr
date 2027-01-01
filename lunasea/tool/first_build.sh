@@ -109,28 +109,32 @@ say "The demo house, and the app's own code for the iPhone"
 # Ends with what the test says: 0 or 1. 2 when Flutter never got to talk to the
 # app, which can happen on a slow Mac: it builds, and then waits forever.
 demo_house() {
-  local demo built=0 seen=0
+  local demo built=0 seen=0 name
+  # The test waits for each picture, so none may be there from before.
+  find "$OUT" -maxdepth 1 -name '*.png' ! -name opened.png -delete
   # "expanded" says each line at once. On GitHub the default keeps them to the end.
-  flutter test integration_test/demo_mode_test.dart -r expanded -d "$phone" --dart-define=CI=true >"$OUT/demo.txt" 2>&1 &
+  flutter test integration_test/demo_mode_test.dart -r expanded -d "$phone" --dart-define=CI=true --dart-define=PICTURES="$OUT" >"$OUT/demo.txt" 2>&1 &
   demo=$!
   SECONDS=0
   while kill -0 $demo 2>/dev/null; do
-    if [ $seen = 0 ] && grep -q DEMO_RADARR_READY "$OUT/demo.txt"; then
-      sleep 3
-      picture demo
+    # The test says "PICTURE <name>", and goes on when the picture is there.
+    name=$(sed -n 's/^.*PICTURE \([a-z0-9-]*\).*$/\1/p' "$OUT/demo.txt" | sed -n "$((seen + 1))p")
+    if [ -n "$name" ]; then
       xcrun simctl spawn "$phone" launchctl list | grep -q "UIKitApplication:$APP" ||
-        stop "the demo house was gone before its picture was taken"
-      seen=1
+        stop "the demo house was gone before its picture was taken ($name)"
+      xcrun simctl io "$phone" screenshot "$OUT/.$name.png" >/dev/null 2>&1 &&
+        mv "$OUT/.$name.png" "$OUT/$name.png" && echo "picture: $OUT/$name.png"
+      seen=$((seen + 1))
     fi
     if [ $built = 0 ] && grep -q "Xcode build done" "$OUT/demo.txt"; then built=1; SECONDS=0; fi
-    if ((SECONDS > (built ? 300 : 1200))); then
+    if ((SECONDS > (built ? 480 : 1200))); then
       kill $demo
       sleep 5
       kill -9 $demo 2>/dev/null
       wait $demo 2>/dev/null
       return 2
     fi
-    sleep 2
+    sleep 1
   done
   wait $demo || return 1
 }

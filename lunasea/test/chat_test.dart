@@ -720,6 +720,24 @@ void main() {
     });
   });
 
+  test('keep their profile when its name changes', () async {
+    // Without an identity only the name tells whose they are.
+    await LunaBox.profiles.update('Old', LunaProfile());
+    await LunaBox.profiles.update('New', LunaProfile());
+    LunaSeaDatabase.ENABLED_PROFILE.update('Old');
+    final state = ChatState();
+    addTearDown(state.dispose);
+    unawaited(state.say('Hello'));
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    talks.last.end('a1');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await ChatStore.move(ChatStore.ownerOf('Old'), ChatStore.ownerOf('New'));
+    LunaSeaDatabase.ENABLED_PROFILE.update('New');
+    state.reset();
+    expect(state.current.title, 'Hello');
+    expect(ChatStore.all(ChatStore.ownerOf('Old')), isEmpty);
+  });
+
   test('no more goes along than the server reads', () async {
     final state = ChatState();
     addTearDown(state.dispose);
@@ -765,6 +783,35 @@ void main() {
       await settle(tester, const Duration(seconds: 5));
       expect(says('“Sprite Fright” is requested.'), findsOneWidget);
       expect(server.calls, isEmpty, reason: 'the demo went to the network');
+
+      // Leaving a profile tidies up its messages, in a folder of the app.
+      final folder = Directory.systemTemp.createTempSync('chat_test');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (_) async => folder.path,
+      );
+      await tester.runAsync(() async {
+        await LunaProfileTools().leaveDemo();
+        // What it has only begun by then.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await settle(tester);
+      expect(DemoMode.active, isFalse);
+      expect(LunaBox.chats.data.join(), isNot(contains('Sprite Fright')));
+    });
+
+    check('the posters come with the app', (tester) async {
+      await tester.tap(button('What can we watch tonight?'));
+      await settle(tester, const Duration(seconds: 6));
+      final pictures = tester
+          .widgetList<FadeInImage>(find.byType(FadeInImage))
+          .map((one) => one.image);
+      expect(pictures, hasLength(3));
+      for (final one in pictures) {
+        final file = (one as AssetImage).assetName;
+        expect(File(file).existsSync(), isTrue, reason: file);
+      }
     });
   });
 }

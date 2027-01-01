@@ -200,6 +200,7 @@ class _Empty extends StatelessWidget {
                   LunaButton.text(
                     text: text,
                     icon: null,
+                    backgroundColor: Theme.of(context).primaryColor,
                     onTap: () => onAsk(text),
                   ),
               ],
