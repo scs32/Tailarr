@@ -8,8 +8,10 @@ library;
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 
 import 'package:lunasea/system/network/tailscale_retry.dart';
+import 'package:lunasea/system/network/tunnel_client.dart';
 
 /// Something that came with the answer. Kinds that this app doesn't know are
 /// left out, more will come.
@@ -173,6 +175,8 @@ class ChatClient {
         receiveTimeout: silence,
       ),
     );
+    // ⚠️ Not the app's usual client: with it the answer comes all at once.
+    dio.httpClientAdapter = IOHttpClientAdapter(createHttpClient: tunnelClient);
     attachTailscaleConnectRetry(dio);
     return ChatClient(dio);
   }
