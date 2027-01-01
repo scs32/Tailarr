@@ -24,6 +24,7 @@ import 'package:lunasea/modules/voice/core/voice_credentials.dart';
 import 'package:lunasea/modules/voice/routes/voice/route.dart';
 import 'package:lunasea/router/router.dart';
 import 'package:lunasea/router/routes/dashboard.dart';
+import 'package:lunasea/widgets/pages/first_run_landing.dart';
 
 import 'support/stand_in_line.dart';
 import 'support/stand_in_server.dart';
@@ -104,29 +105,37 @@ void main() {
     await settle(tester);
   }
 
+  Future<void> open(WidgetTester tester) async {
+    LunaRouter().initialize();
+    LunaRouter.router.go('/dashboard');
+    await tester.pumpWidget(
+      LunaState.providers(
+        child: ChangeNotifierProvider(
+          create: (context) => TalkState(
+            context.read<ChatState>(),
+            find: () async => theVoice(),
+            sound: ({hears = 0, speaks = 0}) {
+              sounds.add(Sound(hears: hears, speaks: speaks));
+              return sounds.last;
+            },
+          ),
+          child: MaterialApp.router(routerConfig: LunaRouter.router),
+        ),
+      ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> leave(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 6));
+  }
+
   void check(String what, Future<void> Function(WidgetTester tester) body) =>
       testWidgets(what, (tester) async {
-        LunaRouter().initialize();
-        LunaRouter.router.go('/dashboard');
-        await tester.pumpWidget(
-          LunaState.providers(
-            child: ChangeNotifierProvider(
-              create: (context) => TalkState(
-                context.read<ChatState>(),
-                find: () async => theVoice(),
-                sound: ({hears = 0, speaks = 0}) {
-                  sounds.add(Sound(hears: hears, speaks: speaks));
-                  return sounds.last;
-                },
-              ),
-              child: MaterialApp.router(routerConfig: LunaRouter.router),
-            ),
-          ),
-        );
-        await settle(tester);
+        await open(tester);
         await body(tester);
-        await tester.pumpWidget(const SizedBox());
-        await tester.pump(const Duration(minutes: 6));
+        await leave(tester);
       });
 
   group('While somebody talks', () {
@@ -871,6 +880,60 @@ void main() {
         reason: 'what was typed is lost',
       );
     });
+  });
+
+  // From the first start to the conversation, and out again, as a person with the
+  // simple look walks it.
+  testWidgets('“Simple phone app”: in, talking, and the way out',
+      (tester) async {
+    final folder = Directory.systemTemp.createTempSync('talk_test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (_) async => folder.path,
+    );
+    final home = LunaProfile.current
+      ..serverOwned = true
+      ..uiBasic = true;
+    await tester.runAsync(home.save);
+    await tester.runAsync(() => LunaBox.profiles.delete('Cabin'));
+    expect(ChatStore.known(ChatStore.owner), isNull, reason: 'never started');
+
+    await open(tester);
+    expect(find.byIcon(Icons.menu_rounded), findsNothing);
+    await start(tester);
+    lines.single
+      ..asked('Something private')
+      ..text('Good evening.')
+      ..end('a1');
+    await settle(tester);
+    expect(says('Good evening.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More'));
+    await settle(tester, const Duration(seconds: 1));
+    await tester.tap(find.text('Leave Server'));
+    await settle(tester, const Duration(seconds: 1));
+    // A question on top closes nothing yet.
+    expect(lines.single.closed, isFalse);
+    await tester.tap(find.text('Leave'));
+    // It tidies up files, which takes real time.
+    final there = find.byType(FirstRunLandingRoute);
+    for (var i = 0; i < 100 && there.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await settle(tester, const Duration(milliseconds: 50));
+    }
+    await settle(tester, const Duration(seconds: 1));
+    expect(LunaProfile.list, [LunaProfile.DEFAULT_PROFILE]);
+    expect(lines.single.closed, isTrue);
+    expect(sounds.single.off, isTrue);
+    expect(screen.last, isFalse);
+    expect(LunaBox.chats.data.join(), isNot(contains('omething private')));
+    expect(there, findsOneWidget);
+    // "Left Server" is a message that goes by itself.
+    await settle(tester, const Duration(seconds: 10));
+    await leave(tester);
   });
 
   group('The speaker', () {

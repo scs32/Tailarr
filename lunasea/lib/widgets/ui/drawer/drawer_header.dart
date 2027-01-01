@@ -49,7 +49,7 @@ class LunaDrawerHeader extends StatelessWidget {
             else if (serverOwned)
               LunaIconButton(
                 icon: Icons.logout_rounded,
-                onPressed: () => _leaveServer(context),
+                onPressed: () => leaveServer(context),
               ),
           ],
         ),
@@ -69,7 +69,8 @@ class LunaDrawerHeader extends StatelessWidget {
     );
   }
 
-  Future<void> _leaveServer(BuildContext context) async {
+  /// Asks first. The way out of a server for people without settings.
+  static Future<void> leaveServer(BuildContext context) async {
     final serverName = LunaSeaDatabase.ENABLED_PROFILE.read();
     final confirmed =
         await LunaDialogs().confirmLeaveServer(context, serverName);
