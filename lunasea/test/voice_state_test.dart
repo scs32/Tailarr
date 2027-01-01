@@ -99,10 +99,15 @@ void main() {
     await state.startVoice();
     expect(state.activity, VoiceActivity.listening);
     expect((sound.hears, sound.speaks), (24000, 48000));
-    sound.microphone!(Uint8List.fromList([1, 2]));
-    expect(voice.heard, [
-      [1, 2],
-    ]);
+    // 24,000 samples a second, so 480 of them are 20 milliseconds.
+    // One alone is no voice.
+    sound.microphone!(hum(0.2));
+    sound.microphone!(hum(0.2));
+    expect(voice.heard.single, everyElement(0));
+    for (var i = 0; i < 10; i++) {
+      sound.microphone!(hum(0.2));
+    }
+    expect(voice.heard.expand((piece) => piece), contains(isNot(0)));
     expect(VoiceAudioIO.micConfigAt(24000).toMap(), {
       ...VoiceAudioIO.micConfig.toMap(),
       'sampleRate': 24000,

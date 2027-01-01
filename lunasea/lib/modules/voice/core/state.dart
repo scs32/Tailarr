@@ -7,6 +7,7 @@ import 'package:lunasea/system/logger.dart';
 import 'package:lunasea/modules/voice/core/find_voice.dart';
 import 'package:lunasea/modules/voice/core/gemini_voice.dart';
 import 'package:lunasea/modules/voice/core/loudness.dart';
+import 'package:lunasea/modules/voice/core/voice_gate.dart';
 import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
@@ -631,9 +632,11 @@ class VoiceAssistantState extends LunaModuleState {
       // mic (dead socket, lifecycle teardown) and a null-check throwing out of
       // a stream callback is not a recoverable place to find that out.
       if (!playbackOnly) {
+        final gate = VoiceGate(audio.hears);
         await audio.captureInto((pcm) {
           loudness.hears(pcm, audio.hears);
-          _session?.hear(pcm);
+          final voice = gate.pass(pcm, answering: loudness.answers);
+          if (voice.isNotEmpty) _session?.hear(voice);
         });
       }
       _audio = audio;

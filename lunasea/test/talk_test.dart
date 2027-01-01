@@ -27,6 +27,7 @@ import 'package:lunasea/router/router.dart';
 import 'package:lunasea/router/routes/dashboard.dart';
 import 'package:lunasea/widgets/pages/first_run_landing.dart';
 
+import 'support/hum.dart';
 import 'support/stand_in_line.dart';
 import 'support/stand_in_server.dart';
 
@@ -155,7 +156,12 @@ void main() {
       await start(tester);
       expect(says('Talk now.'), findsOneWidget);
       sounds.single.microphone!(tone(50));
-      expect(lines.single.heard, [tone(50)]);
+      expect(lines.single.heard.single, everyElement(0), reason: 'too short');
+      lines.single.heard.clear();
+      for (var i = 0; i < 20; i++) {
+        sounds.single.microphone!(hum(0.2));
+      }
+      expect(lines.single.heard.last, contains(isNot(0)));
       lines.single.say(VoiceSound(tone(100)));
       await settle(tester);
       expect(sounds.single.played, [tone(100)]);
