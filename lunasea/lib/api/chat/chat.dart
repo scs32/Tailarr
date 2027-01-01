@@ -5,8 +5,10 @@
 /// tailnet, so there is no key here. The server keeps nothing of it.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
@@ -32,6 +34,8 @@ sealed class ChatEvent {
         ]);
       case 'question':
         return ChatAsks.fromJson(json);
+      case 'done':
+        return ChatDone(text('text'));
       case 'problem':
         return ChatProblem(text('why'), text('text'));
       case 'end':
@@ -79,6 +83,13 @@ class ChatAsks extends ChatEvent {
   /// It can't be undone: only the tap does it, never a word.
   final bool onlyButton;
   final List<({String text, bool yes})> buttons;
+}
+
+/// Something was really changed, in Tailarr's own words. ⚠️ Only this says so:
+/// the answer's words are the model's, and it can say "Done!" when nothing was.
+class ChatDone extends ChatEvent {
+  const ChatDone(this.text);
+  final String text;
 }
 
 /// Why there is no answer, or only a part of it. [text] is for the person.
@@ -172,7 +183,7 @@ class ChatClient {
         baseUrl: 'http://$host/',
         connectTimeout: const Duration(seconds: 8),
         // For the first line, and between two.
-        receiveTimeout: silence,
+        receiveTimeout: longest,
       ),
     );
     // ⚠️ Not the app's usual client: with it the answer comes all at once.
@@ -184,6 +195,13 @@ class ChatClient {
   /// A line comes at least every 10 seconds. After this much time without one
   /// the connection is gone.
   static const silence = Duration(seconds: 35);
+
+  /// ⚠️ An older server holds the lines back and sends many at once, so there
+  /// silence means nothing. No answer takes longer than this.
+  static const longest = Duration(seconds: 150);
+
+  /// A first line that comes this soon wasn't held back.
+  static const _prompt = Duration(seconds: 15);
 
   /// The most characters in one message.
   static const messageMost = 2000;
@@ -197,13 +215,14 @@ class ChatClient {
     CancelToken? cancel,
   }) async* {
     final connection = cancel ?? CancelToken();
+    final sent = clock.now();
     try {
       final answer = await _post(body, connection);
       final type = answer.headers.value(Headers.contentTypeHeader) ?? '';
       if (answer.statusCode != 200 || !type.contains('ndjson')) {
         throw await _refusal(answer);
       }
-      yield* _events(answer);
+      yield* _events(answer, sent);
     } finally {
       // ⚠️ Dio keeps the connection when nobody listens any more, and the
       // server would go on with its work. Only this closes it.
@@ -211,19 +230,29 @@ class ChatClient {
     }
   }
 
-  static Stream<ChatEvent> _events(Response<ResponseBody> answer) async* {
-    try {
-      final lines = const Utf8Decoder(allowMalformed: true)
+  static Stream<ChatEvent> _events(
+    Response<ResponseBody> answer,
+    DateTime sent,
+  ) async* {
+    final lines = StreamIterator(
+      const Utf8Decoder(allowMalformed: true)
           .bind(answer.data!.stream)
-          .transform(const LineSplitter());
-      await for (final line in lines) {
-        final event = _read(line);
+          .transform(const LineSplitter()),
+    );
+    Duration? patience;
+    try {
+      while (await lines.moveNext().timeout(patience ?? longest)) {
+        patience ??=
+            clock.now().difference(sent) < _prompt ? silence : longest;
+        final event = _read(lines.current);
         if (event == null) continue;
         yield event;
         if (event is ChatEnd) return;
       }
     } catch (_) {
       throw const ChatBrokeOff();
+    } finally {
+      unawaited(lines.cancel());
     }
     throw const ChatBrokeOff();
   }

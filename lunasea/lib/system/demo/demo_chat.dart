@@ -91,7 +91,9 @@ class DemoChat implements HttpClientAdapter {
       yield* _words('All right, nothing was changed.');
     } else {
       yield* _looking('Doing it');
-      yield* _request([question.film]);
+      final done = _request(question.film);
+      yield {'event': 'done', 'text': done};
+      yield {'event': 'text', 'text': done};
     }
   }
 
@@ -114,7 +116,10 @@ class DemoChat implements HttpClientAdapter {
         RegExp(r'^(yes|yeah|yep|sure|ok|okay|please|both|go ahead|do it)\b')
             .hasMatch(text)) {
       yield* _looking('Doing it');
-      yield* _request(open);
+      for (final film in open) {
+        yield {'event': 'done', 'text': _request(film)};
+      }
+      yield* _words('You get a message as soon as Alex has decided.');
       return;
     }
 
@@ -172,11 +177,10 @@ class DemoChat implements HttpClientAdapter {
     }
   }
 
-  Stream<Map<String, dynamic>> _request(List<_Film> films) async* {
-    _asked.addAll(films);
-    final names = films.map((film) => '“${film.title}”').join(' and ');
-    yield* _words('$names ${films.length == 1 ? 'is' : 'are'} requested. You '
-        'get a message as soon as Alex has decided.');
+  /// Tailarr's own sentence about it.
+  String _request(_Film film) {
+    _asked.add(film);
+    return 'Requested “${film.title}” (${film.year}).';
   }
 
   Stream<Map<String, dynamic>> _looking(String text) async* {

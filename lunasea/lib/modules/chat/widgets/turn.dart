@@ -23,7 +23,9 @@ class ChatTurnView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (turn.you.isNotEmpty) ChatBubble(turn.you, mine: true),
-        if (turn.text.isNotEmpty) ChatBubble(turn.text.trimRight()),
+        for (final change in turn.changes) _Done(change),
+        if (turn.text.isNotEmpty && !_saidAlready)
+          ChatBubble(turn.text.trimRight()),
         if (turn.running && (turn.text.isEmpty || turn.looking != null))
           _Looking(turn.looking ?? ''),
         if (turn.cards.isNotEmpty) ChatPosters(turn.cards),
@@ -56,6 +58,10 @@ class ChatTurnView extends StatelessWidget {
       ],
     );
   }
+
+  /// After a tap the answer is the same sentence once more.
+  bool get _saidAlready =>
+      turn.tapped != null && turn.changes.join().trim() == turn.text.trim();
 
   String? get _note {
     final maybe = turn.risky
@@ -129,6 +135,46 @@ class _Looking extends StatelessWidget {
               style: const TextStyle(
                 color: LunaColours.grey,
                 fontSize: LunaUI.FONT_SIZE_H4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Something was really changed. Tailarr says so itself, so it doesn't look like
+/// a part of the answer.
+class _Done extends StatelessWidget {
+  const _Done(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: LunaUI.DEFAULT_MARGIN_SIZE * 2,
+        vertical: 6.0,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.check_circle_rounded,
+            semanticLabel: 'Done',
+            color: LunaColours.accent,
+            size: LunaUI.FONT_SIZE_H3 + 6.0,
+          ),
+          const SizedBox(width: LunaUI.MARGIN_SIZE_HALF),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: LunaColours.white,
+                fontSize: LunaUI.FONT_SIZE_H3,
+                fontWeight: LunaUI.FONT_WEIGHT_BOLD,
               ),
             ),
           ),

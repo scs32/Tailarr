@@ -333,6 +333,8 @@ class ChatState extends LunaModuleState {
         turn.cards = event.cards;
       case ChatAsks():
         turn.questions.add(ChatQuestion.from(event, clock.now()));
+      case ChatDone():
+        turn.changes.add(event.text);
       case ChatProblem():
         turn.why = event.why;
         turn.problem = event.text;

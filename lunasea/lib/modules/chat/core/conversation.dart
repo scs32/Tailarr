@@ -112,6 +112,7 @@ class ChatTurn {
     questions = [
       for (final one in json['questions']) ChatQuestion.fromJson(one),
     ];
+    changes = [...json['changes'] ?? const []];
     problem = json['problem'];
     why = json['why'];
     state = ChatTurnState.values.byName(json['state']);
@@ -131,6 +132,9 @@ class ChatTurn {
   String? looking;
   List<ChatCard> cards = [];
   List<ChatQuestion> questions = [];
+
+  /// What was really changed, each in Tailarr's own words.
+  List<String> changes = [];
   String? problem;
   String? why;
   ChatTurnState state = ChatTurnState.running;
@@ -155,7 +159,8 @@ class ChatTurn {
 
   ChatAgain get again {
     if (yes == false && state != ChatTurnState.notSent) return ChatAgain.none;
-    final unclear = risky ? ChatAgain.ask : ChatAgain.same;
+    final unclear =
+        risky || changes.isNotEmpty ? ChatAgain.ask : ChatAgain.same;
     switch (state) {
       case ChatTurnState.running:
       case ChatTurnState.refused:
@@ -167,7 +172,8 @@ class ChatTurn {
         return unclear;
       case ChatTurnState.done:
         return switch (why) {
-          'busy' || 'count' => tapped == null ? ChatAgain.same : ChatAgain.none,
+          'busy' || 'count' when changes.isEmpty =>
+            tapped == null ? ChatAgain.same : ChatAgain.none,
           'away' || 'slow' || 'fault' => unclear,
           _ => ChatAgain.none,
         };
@@ -182,6 +188,7 @@ class ChatTurn {
         'text': text,
         'cards': [for (final one in cards) one.toJson()],
         'questions': [for (final one in questions) one.toJson()],
+        'changes': changes,
         'problem': problem,
         'why': why,
         'state': state.name,

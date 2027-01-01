@@ -111,7 +111,7 @@ void main() {
     await tester.tap(find.text('Yes').first);
     await live(tester, const Duration(seconds: 1));
     await answered();
-    expect(find.textContaining('“Sprite Fright” is requested.'), findsOneWidget);
+    expect(find.textContaining('Requested “Sprite Fright” (2021).'), findsOneWidget);
     await picture(tester, 'chat-4-yes');
 
     await tester.tap(find.byIcon(Icons.history_rounded));

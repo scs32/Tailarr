@@ -50,6 +50,7 @@ class Talk {
           {'text': 'No', 'yes': false},
         ],
       });
+  void done(String text) => line({'event': 'done', 'text': text});
   void end(String id, {bool complete = true}) {
     line({'event': 'end', 'answer': id, 'complete': complete, 'cents': 0.2});
     _lines.close();
@@ -406,6 +407,85 @@ void main() {
         says('This can’t be undone. Only the button does it.'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('A change', () {
+    Finder mark() => find.byIcon(Icons.check_circle_rounded);
+
+    check('has a check mark, and the model’s “Done!” has none', (tester) async {
+      await write(tester, 'Request Sprite Fright');
+      talks.last.text('Done!');
+      talks.last.end('a1');
+      await settle(tester);
+      expect(says('Done!'), findsOneWidget);
+      expect(mark(), findsNothing, reason: 'nothing was changed');
+
+      await write(tester, 'Yes');
+      talks.last.done('Requested “Sprite Fright” (2021).');
+      talks.last.text('There you go.');
+      talks.last.end('a2');
+      await settle(tester);
+      expect(mark(), findsOneWidget);
+      expect(says('Requested “Sprite Fright” (2021).'), findsOneWidget);
+      expect(says('There you go.'), findsOneWidget);
+    });
+
+    check('comes once for each, and stays', (tester) async {
+      await write(tester, 'Yes, both');
+      talks.last.done('Requested “Sprite Fright” (2021).');
+      talks.last.done('Requested “Charge” (2022).');
+      talks.last.end('a1');
+      await settle(tester);
+      expect(mark(), findsNWidgets(2));
+      final kept = ChatStore.all(ChatStore.owner).single;
+      expect(kept.turns.single.changes, hasLength(2));
+    });
+
+    check('after a tap isn’t said twice', (tester) async {
+      await write(tester, 'Request Sprite Fright');
+      talks.last.asks('q1', 'Ready to request it. Shall I?');
+      talks.last.end('a1');
+      await settle(tester);
+      await tester.tap(button('Yes'));
+      await settle(tester);
+      talks.last.done('Requested “Sprite Fright”.');
+      talks.last.text('Requested “Sprite Fright”.');
+      talks.last.end('a2');
+      await settle(tester);
+      expect(mark(), findsOneWidget);
+      expect(says('Requested “Sprite Fright”.'), findsOneWidget);
+      // The server reads it in the next message all the same.
+      expect(state(tester).current.said().last['text'],
+          'Requested “Sprite Fright”.');
+    });
+
+    check('is never asked for a second time', (tester) async {
+      // The app saw no yes in it, and the server did.
+      await write(tester, 'Mach das');
+      talks.last.done('Requested “Sprite Fright”.');
+      await settle(tester);
+      talks.last.breakOff();
+      await settle(tester);
+      expect(button('Try Again'), findsNothing);
+      expect(button('Ask If It Went Through'), findsOneWidget);
+    });
+  });
+
+  group('An older server holds the lines back', () {
+    check('and the answer is there all the same, only later', (tester) async {
+      await write(tester, 'Hello');
+      // Nothing for more than a minute, and then all of it.
+      await settle(tester, const Duration(seconds: 70));
+      expect(find.byTooltip('Stop'), findsOneWidget);
+      talks.last.text('Good evening');
+      await settle(tester, const Duration(seconds: 60));
+      expect(find.byTooltip('Stop'), findsOneWidget);
+      talks.last.text(', Maya.');
+      talks.last.end('a1');
+      await settle(tester);
+      expect(says('Good evening, Maya.'), findsOneWidget);
+      expect(says('broke off'), findsNothing);
     });
   });
 
@@ -823,10 +903,10 @@ void main() {
 
       await write(tester, 'Yes please');
       await settle(tester, const Duration(seconds: 5));
-      expect(says('“Sprite Fright” is requested.'), findsOneWidget);
+      expect(says('Requested “Sprite Fright” (2021).'), findsOneWidget);
       await write(tester, 'yes');
       await settle(tester, const Duration(seconds: 5));
-      expect(says('“Sprite Fright” is requested.'), findsOneWidget);
+      expect(says('Requested “Sprite Fright” (2021).'), findsOneWidget);
       expect(server.calls, isEmpty, reason: 'the demo went to the network');
 
       theAppHasAFolder();
