@@ -113,7 +113,7 @@ class ChatState extends LunaModuleState {
     }
     final turn = _running;
     if (turn == null) return;
-    turn.breakOff(ChatTurnState.stopped);
+    current.breakOff(turn, ChatTurnState.stopped);
     _running = null;
     _cancel?.cancel();
   }
@@ -232,13 +232,9 @@ class ChatState extends LunaModuleState {
       'spoken': false,
       ...before,
     };
-    final (turn, open) = _next(message);
+    final turn = _next(message);
     if (_line != null) return _sendOnLine(turn, (line) => line.write(message));
-    await _send(turn, body, nothingHappened: () {
-      for (final one in open) {
-        one.over = false;
-      }
-    });
+    await _send(turn, body, nothingHappened: turn.giveBack);
   }
 
   /// What the server needs to know about this conversation.
@@ -249,13 +245,13 @@ class ChatState extends LunaModuleState {
 
   /// The next message, and the questions that are over with it: here as on the
   /// server their buttons are gone.
-  (ChatTurn, List<ChatQuestion>) _next(String message) {
+  ChatTurn _next(String message) {
     final open = current.openQuestions(clock.now()).toList();
     for (final one in open) {
       one.over = true;
     }
     final risky = open.isNotEmpty && _maybeYes(message);
-    return (ChatTurn.message(message, risky: risky), open);
+    return ChatTurn.message(message, risky: risky)..ended = open;
   }
 
   /// A tap on a button of [question]. It answers that one and no other.
@@ -343,7 +339,7 @@ class ChatState extends LunaModuleState {
       nothingHappened();
     } catch (error) {
       if (_running != turn) return;
-      turn.breakOff(ChatTurnState.broke);
+      conversation.breakOff(turn, ChatTurnState.broke);
       if (error is! ChatBrokeOff) {
         // ⚠️ Only what kind of error: nobody's words belong in the log.
         LunaLogger().warning('An answer broke off: ${error.runtimeType}');
@@ -391,7 +387,7 @@ class ChatState extends LunaModuleState {
     final left = {_running, _onItsWay}.whereType<ChatTurn>();
     if (left.isEmpty) return notifyListeners();
     for (final turn in left) {
-      turn.breakOff(how);
+      current.breakOff(turn, how);
     }
     _running = _onItsWay = null;
     unawaited(_changed(current));
@@ -416,7 +412,7 @@ class ChatState extends LunaModuleState {
       return notifyListeners();
     }
     unawaited(ChatStore.setTold());
-    final (turn, _) = _next(text);
+    final turn = _next(text);
     _running = turn;
     // Somebody spoke while something typed was on its way: that comes after it.
     final at = own == null ? current.turns.length : current.turns.indexOf(own);
@@ -451,8 +447,21 @@ class ChatState extends LunaModuleState {
         turn.why = event.why;
         turn.problem = event.text;
       case ChatEnd():
-        conversation.after = event.answer;
         turn.end(whole: event.complete);
+        // ⚠️ A yes is for the questions of this answer. After a tap, or when
+        // nothing came of a message, the ones from before are still open.
+        if (turn.tapped == null && event.complete) {
+          conversation.after = event.answer;
+        } else if (turn.tapped == null && !turn.cameToNothing) {
+          conversation.after = null;
+        }
+        // On a line the answer before may have been cut short by this message, and
+        // then nobody knows `after` any more.
+        if (!event.complete &&
+            turn.cameToNothing &&
+            conversation.after != null) {
+          turn.giveBack();
+        }
     }
   }
 

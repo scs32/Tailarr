@@ -372,6 +372,60 @@ void main() {
       expect(lines.single.sent, ['tap q1 true']);
     });
 
+    check('the buttons come back when a message came to nothing',
+        (tester) async {
+      await start(tester);
+      lines.single
+        ..asked('Sintel, please')
+        ..asks('q1')
+        ..end('a1');
+      await settle(tester);
+      await write(tester, 'Yes');
+      expect(button('Yes'), findsNothing);
+      lines.single
+        ..arrived()
+        ..say(const VoiceAnswer(ChatProblem('money', 'The buttons work.')))
+        ..end('x', whole: false);
+      await settle(tester);
+      expect(button('Yes'), findsOneWidget);
+      expect(chat(tester).before['after'], 'a1');
+    });
+
+    check('they stay away when it also cut an answer short', (tester) async {
+      await start(tester);
+      lines.single
+        ..asked('Sintel, please')
+        ..asks('q1')
+        ..end('a1')
+        ..asked('And Charge')
+        ..asks('q2');
+      await settle(tester);
+      await write(tester, 'Yes');
+      lines.single
+        ..end('a2', whole: false)
+        ..arrived()
+        ..say(const VoiceAnswer(ChatProblem('busy', 'Later.')))
+        ..end('x', whole: false);
+      await settle(tester);
+      expect(button('Yes'), findsNothing);
+      expect(chat(tester).before, isNot(contains('after')));
+    });
+
+    check('a line that broke takes `after` with it', (tester) async {
+      await start(tester);
+      lines.single
+        ..asked('Sintel, please')
+        ..asks('q1')
+        ..end('a1');
+      await settle(tester);
+      await write(tester, 'Yes');
+      lines.single.say(const VoiceClosed('broke', text: 'Gone.', broke: true));
+      await settle(tester);
+      expect(button('Yes'), findsNothing);
+      expect(says('it may have gone through'), findsOneWidget);
+      expect(chat(tester).before, isNot(contains('after')));
+    });
+
     check('only one message waits at a time', (tester) async {
       await start(tester);
       await write(tester, 'One');

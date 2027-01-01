@@ -120,7 +120,9 @@ demo_house() {
     # The test says "PICTURE <name>", and goes on when the picture is there.
     name=$(sed -n 's/^.*PICTURE \([a-z0-9-]*\).*$/\1/p' "$OUT/demo.txt" | sed -n "$((seen + 1))p")
     if [ -n "$name" ]; then
-      xcrun simctl spawn "$phone" launchctl list | grep -q "UIKitApplication:$APP" ||
+      # Not `grep -q`: it stops at the first hit, and with pipefail the broken
+      # pipe behind it would count as an app that is gone.
+      xcrun simctl spawn "$phone" launchctl list | grep "UIKitApplication:$APP" >/dev/null ||
         stop "the demo house was gone before its picture was taken ($name)"
       xcrun simctl io "$phone" screenshot "$OUT/.$name.png" >/dev/null 2>&1 &&
         mv "$OUT/.$name.png" "$OUT/$name.png" && echo "picture: $OUT/$name.png"
