@@ -215,11 +215,8 @@ class ChatState extends LunaModuleState {
     for (final one in open) {
       one.over = true;
     }
-    await _send(turn, body, nothingHappened: () {
-      for (final one in open) {
-        one.over = false;
-      }
-    });
+    turn.ended = open;
+    await _send(turn, body, nothingHappened: turn.giveBack);
   }
 
   /// A tap on a button of [question]. It answers that one and no other.
@@ -341,6 +338,7 @@ class ChatState extends LunaModuleState {
       case ChatEnd():
         conversation.after = event.answer;
         turn.end(whole: event.complete);
+        if (!event.complete && turn.cameToNothing) turn.giveBack();
     }
   }
 

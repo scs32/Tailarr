@@ -139,7 +139,26 @@ class ChatTurn {
   String? why;
   ChatTurnState state = ChatTurnState.running;
 
+  /// The questions that were open before this message. With it they are over.
+  List<ChatQuestion> ended = const [];
+
   bool get running => state == ChatTurnState.running;
+
+  /// The message didn't count, so what was open before it is open again.
+  void giveBack() {
+    for (final one in ended) {
+      one.over = false;
+    }
+  }
+
+  /// The server said that it did nothing with this message. After "slow" and
+  /// "fault" nobody knows that, and a no ends the questions all the same.
+  bool get cameToNothing =>
+      changes.isEmpty &&
+      const {'money', 'busy', 'count', 'provider', 'away'}.contains(why) &&
+      !RegExp(r'^\W*(no|nope|nah|never|don.?t|stop|cancel|forget)\b',
+              caseSensitive: false)
+          .hasMatch(you);
 
   /// The last line came.
   void end({required bool whole}) => _close(ChatTurnState.done, whole: whole);

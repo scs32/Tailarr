@@ -416,6 +416,29 @@ void main() {
     });
   });
 
+  group('What the card says is what a yes does', () {
+    Map<String, dynamic> sent() => talks.last.body;
+
+    void problem(String why) => talks.last
+      ..line({'event': 'problem', 'why': why, 'text': 'The buttons work.'})
+      ..end('no-$why', complete: false);
+
+    for (final why in ['money', 'busy', 'count', 'provider', 'away']) {
+      check('“$why”: the buttons come back, and work', (tester) async {
+        await twoQuestions(tester);
+        await write(tester, 'Yes');
+        problem(why);
+        await settle(tester);
+        expect(button('Yes'), findsNWidgets(2));
+        await tester.tap(inQuestion('“The Other”', 'Yes'));
+        await settle(tester);
+        expect(sent(), {
+          'tap': {'question': 'yes-2', 'yes': true},
+        });
+      });
+    }
+  });
+
   group('A change', () {
     Finder mark() => find.byIcon(Icons.check_circle_rounded);
 
