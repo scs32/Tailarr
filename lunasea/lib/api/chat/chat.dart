@@ -12,8 +12,11 @@ import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
+import 'package:lunasea/api/chat/info.dart';
 import 'package:lunasea/system/network/tailscale_retry.dart';
 import 'package:lunasea/system/network/tunnel_client.dart';
+
+export 'package:lunasea/api/chat/info.dart';
 
 /// Something that came with the answer. Kinds that this app doesn't know are
 /// left out, more will come.
@@ -32,6 +35,9 @@ sealed class ChatEvent {
           for (final one in json['cards'] as List? ?? const [])
             if (one is Map && one['title'] != null) ChatCard.fromJson(one),
         ]);
+      case 'info':
+        final info = ChatInfo.fromJson(json['info']);
+        return info == null ? null : ChatShows(info);
       case 'question':
         return ChatAsks.fromJson(json);
       case 'done':
@@ -63,6 +69,12 @@ class ChatCards extends ChatEvent {
   final List<ChatCard> cards;
 }
 
+/// One card with what the answer is about.
+class ChatShows extends ChatEvent {
+  const ChatShows(this.info);
+  final ChatInfo info;
+}
+
 /// Something would change, and the person decides. Nothing was done yet.
 class ChatAsks extends ChatEvent {
   ChatAsks.fromJson(Map<String, dynamic> json)
@@ -70,6 +82,8 @@ class ChatAsks extends ChatEvent {
         text = json['text']?.toString() ?? '',
         lasts = Duration(seconds: int.tryParse('${json['expires_in']}') ?? 0),
         onlyButton = json['only_button'] == true,
+        again = json['again'] is Map ? Map.from(json['again']) : null,
+        about = ChatCard.maybe(json['about']),
         buttons = [
           for (final one in json['buttons'] as List? ?? const [])
             if (one is Map && one['yes'] is bool)
@@ -80,8 +94,16 @@ class ChatAsks extends ChatEvent {
   final String text;
   final Duration lasts;
 
-  /// It can't be undone: only the tap does it, never a word.
+  /// It can't be undone.
   final bool onlyButton;
+
+  /// What the server needs to make this card once more. Servers before 0.278.0
+  /// don't say it. There the next message ends a question, and a yes in words
+  /// counts.
+  final Map<String, dynamic>? again;
+
+  /// The title that it is about.
+  final ChatCard? about;
   final List<({String text, bool yes})> buttons;
 }
 
@@ -128,6 +150,10 @@ class ChatCard {
           : null,
     );
   }
+
+  /// Null when there is no title in it.
+  static ChatCard? maybe(Object? json) =>
+      json is Map && json['title'] != null ? ChatCard.fromJson(json) : null;
 
   final String title;
   final int? year;

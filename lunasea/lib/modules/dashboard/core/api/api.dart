@@ -5,6 +5,7 @@ import 'package:lunasea/modules/dashboard/core/api/data/abstract.dart';
 import 'package:lunasea/modules/dashboard/core/api/data/lidarr.dart';
 import 'package:lunasea/modules/dashboard/core/api/data/radarr.dart';
 import 'package:lunasea/modules/dashboard/core/api/data/sonarr.dart';
+import 'package:lunasea/system/demo/demo_adapter.dart';
 import 'package:lunasea/widgets/ui.dart';
 import 'package:lunasea/vendor.dart';
 
@@ -55,6 +56,7 @@ class API {
         maxRedirects: 5,
       ),
     );
+    if (profile.demo) _client.httpClientAdapter = DemoAdapter();
     Response response = await _client.get('calendar');
     if (response.data.length > 0) {
       for (var entry in response.data) {
@@ -100,6 +102,7 @@ class API {
         maxRedirects: 5,
       ),
     );
+    if (profile.demo) _client.httpClientAdapter = DemoAdapter();
     Response response = await _client.get('calendar');
     if (response.data.length > 0) {
       for (var entry in response.data) {
@@ -156,6 +159,7 @@ class API {
         maxRedirects: 5,
       ),
     );
+    if (profile.demo) _client.httpClientAdapter = DemoAdapter();
     Response response = await _client.get('calendar', queryParameters: {
       'includeSeries': true,
       'includeEpisodeFile': true,

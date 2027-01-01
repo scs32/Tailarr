@@ -182,6 +182,7 @@ class LunaProfileTools {
     await ChatStore.move(chats, ChatStore.ownerOf(target));
     final wasActive = LunaSeaDatabase.ENABLED_PROFILE.read() == current;
     if (wasActive) LunaSeaDatabase.ENABLED_PROFILE.update(target);
+    _renamedMeanwhile(current, target);
     await LunaBox.profiles.delete(current);
 
     // Per-profile notification state is keyed by name — migrate it so the
@@ -408,8 +409,11 @@ class LunaProfileTools {
     // profile was removed, leaving it behind (its orphaned node + live ntfy
     // creds — the exact H4 leak `_remove` exists to prevent). Create + switch
     // into the demo profile so the server profile is inactive and removable.
-    await LunaBox.profiles.update(DemoMode.profileName, DemoMode.build());
-    LunaSeaDatabase.ENABLED_PROFILE.update(DemoMode.profileName);
+    final demo = _demoName();
+    await LunaBox.profiles.update(demo, DemoMode.build());
+    LunaSeaDatabase.ENABLED_PROFILE.update(demo);
+    // The one that it came from goes now.
+    LunaSeaDatabase.DEMO_CAME_FROM.update('');
 
     // Remove the now-inactive dead server profile — _remove forgets its
     // orphaned tailnet node and purges its notification credentials. Isolated
@@ -439,9 +443,31 @@ class LunaProfileTools {
   /// Enter the bundled read-only demo (see [DemoMode]). Creates/refreshes the
   /// name-locked `Demo` profile with the showcase modules server-managed
   /// against the demo sentinel host, then switches to it.
+  ///
+  /// The profile before it stays as it is, with its node, its notifications and
+  /// its conversations, and [leaveDemo] comes back to it.
   Future<void> enterDemo() async {
-    await LunaBox.profiles.update(DemoMode.profileName, DemoMode.build());
-    changeTo(DemoMode.profileName, showSnackbar: false);
+    final demo = _demoName();
+    final before = LunaSeaDatabase.ENABLED_PROFILE.read();
+    if (before != demo) await LunaSeaDatabase.DEMO_CAME_FROM.update(before);
+    await LunaBox.profiles.update(demo, DemoMode.build());
+    changeTo(demo, showSnackbar: false);
+  }
+
+  /// ⚠️ Somebody's server can be called "Demo", too, and its profile with it.
+  static String _demoName() {
+    var name = DemoMode.profileName;
+    for (var n = 2; !(LunaBox.profiles.read(name)?.demo ?? true); n++) {
+      name = '${DemoMode.profileName} $n';
+    }
+    return name;
+  }
+
+  /// The profile to come back to after the demo has another name now.
+  static void _renamedMeanwhile(String from, String to) {
+    if (LunaSeaDatabase.DEMO_CAME_FROM.read() == from) {
+      LunaSeaDatabase.DEMO_CAME_FROM.update(to);
+    }
   }
 
   /// Exit demo: switch to a real/pristine profile (creating a `default` if none
@@ -455,8 +481,11 @@ class LunaProfileTools {
 
     // Destination: a real/pristine profile, creating a default if none.
     final others = LunaProfile.list.where((p) => p != current).toList();
+    final before = LunaSeaDatabase.DEMO_CAME_FROM.read();
     String destination;
-    if (others.isNotEmpty) {
+    if (others.contains(before)) {
+      destination = before;
+    } else if (others.isNotEmpty) {
       destination = others.firstWhere(
         (p) => !(LunaBox.profiles.read(p)?.demo ?? false),
         orElse: () => others.first,
@@ -474,6 +503,7 @@ class LunaProfileTools {
       await LunaBox.profiles.update(destination, LunaProfile());
     }
     LunaSeaDatabase.ENABLED_PROFILE.update(destination);
+    LunaSeaDatabase.DEMO_CAME_FROM.update('');
     final chats = ChatStore.ownerOf(current);
     await LunaBox.profiles.delete(current);
 
@@ -612,6 +642,7 @@ class LunaProfileTools {
     // of orphaning the old creds (a non-server profile can hold gateway-
     // configured notifications). See the security review of July 28, 2026 (L1).
     await LunaNtfy().migrateProfileName(oldProfile, newProfile);
+    _renamedMeanwhile(oldProfile, newProfile);
     _changeTo(newProfile);
 
     oldDb.delete();

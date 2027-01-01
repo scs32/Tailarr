@@ -8,153 +8,28 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive.dart';
 
 import 'package:lunasea/core.dart';
 import 'package:lunasea/database/config.dart';
 import 'package:lunasea/database/database.dart';
+import 'package:lunasea/modules/chat/core/conversation.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/modules/chat/widgets/home.dart';
 import 'package:lunasea/modules/chat/widgets/turn.dart';
 import 'package:lunasea/modules/voice/widgets/assistant_view.dart';
 import 'package:lunasea/router/router.dart';
+import 'package:lunasea/router/routes/dashboard.dart';
 import 'package:lunasea/system/demo/demo.dart';
 import 'package:lunasea/utils/profile_tools.dart';
 
+import 'support/chat_house.dart';
 import 'support/stand_in_server.dart' hide settle;
-import 'support/stand_in_server.dart' as support show settle;
-
-/// One answer, line by line, as the test says it.
-class Talk {
-  Talk(this.call);
-
-  final Call call;
-  final _lines = StreamController<Object>();
-  bool gone = false;
-
-  Map<String, dynamic> get body => call.body;
-  Stream<Object> get lines {
-    _lines.onCancel = () => gone = true;
-    return _lines.stream;
-  }
-
-  void line(Object line) => _lines.add(line);
-  void text(String text) => line({'event': 'text', 'text': text});
-  void asks(String id, String text, {bool onlyButton = false}) => line({
-        'event': 'question',
-        'id': id,
-        'text': text,
-        'expires_in': 300,
-        'only_button': onlyButton,
-        'buttons': [
-          {'text': 'Yes', 'yes': true},
-          {'text': 'No', 'yes': false},
-        ],
-      });
-  void done(String text) => line({'event': 'done', 'text': text});
-  void end(String id, {bool complete = true}) {
-    line({'event': 'end', 'answer': id, 'complete': complete, 'cents': 0.2});
-    _lines.close();
-  }
-
-  void breakOff() => _lines.close();
-}
-
-late StandInServer server;
-final talks = <Talk>[];
-
-/// The server has a conversation, and each message becomes a [Talk].
-FutureOr<Answer> talking(Call call) {
-  if (call.path != '/self/ai/chat') return Answer.json({'ok': false}, 404);
-  if (call.body.isEmpty) return refusal('not_valid', 'An app is too old.');
-  final talk = Talk(call);
-  talks.add(talk);
-  return Answer.lines(talk.lines);
-}
-
-Answer refusal(String? why, String text, [int status = 400]) => Answer.json(
-      {'ok': false, 'error': text, if (why != null) 'why': why},
-      status,
-    );
-
-/// A stream that is cancelled says so outside of the test's own time.
-Future<void> settle(WidgetTester tester, [Duration time = Duration.zero]) async {
-  await support.settle(tester, time);
-  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-  await support.settle(tester);
-}
-
-Widget app() => LunaState.providers(
-      child: MaterialApp.router(routerConfig: LunaRouter.router),
-    );
-
-ChatState state(WidgetTester tester) =>
-    tester.element(find.byType(Scaffold).first).read<ChatState>();
-
-Finder button(String text) => find.widgetWithText(LunaButton, text);
-Finder says(String text) =>
-    find.textContaining(text, findRichText: true);
-
-Future<void> write(WidgetTester tester, String text) async {
-  await tester.enterText(find.byType(TextField).first, text);
-  await tester.pump();
-  await tester.tap(find.byTooltip('Send'));
-  await settle(tester);
-}
-
-Future<void> start(WidgetTester tester) async {
-  LunaRouter().initialize();
-  LunaRouter.router.go('/dashboard');
-  await tester.pumpWidget(app());
-  await settle(tester);
-}
-
-/// The profile's identity that the tunnel has right now.
-String runsAs = 'home-1';
-
-/// The state's clocks stop, and nothing moves any more.
-Future<void> leave(WidgetTester tester) async {
-  await settle(tester, const Duration(seconds: 10));
-  await tester.pumpWidget(const SizedBox());
-  await tester.pump(const Duration(minutes: 6));
-}
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
-  const folders = MethodChannel('plugins.flutter.io/path_provider');
 
-  setUp(() async {
-    // Without an answer here a page in a test waits for it forever.
-    binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('com.tailarr.tailscale_embed/method'),
-      (call) async => switch (call.method) {
-        'status' =>
-          '{"running": true, "tailnet": {"magicDNSSuffix": "example.ts.net"}}',
-        'getActiveIdentity' => runsAs,
-        _ => null,
-      },
-    );
-    // No folder for the pictures of the web, so none is fetched or kept.
-    binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      folders,
-      (_) => Completer<Object?>().future,
-    );
-    talks.clear();
-    server = StandInServer(talking);
-    HttpOverrides.global = server;
-    await openProfiles({
-      'Home': serverProfile()..tailscaleIdentity = 'home-1',
-      'Cabin': serverProfile(host: 'https://cabin.example.ts.net')
-        ..tailscaleIdentity = 'cabin-1',
-    });
-  });
-
-  tearDown(() async {
-    HttpOverrides.global = null;
-    binding.resetInternalState();
-    await Hive.close();
-  });
+  setUpHouse();
 
   /// Leaving a profile tidies up its messages, in a folder of the app.
   void theAppHasAFolder() {
@@ -165,13 +40,6 @@ void main() {
       (_) async => folder.path,
     );
   }
-
-  void check(String what, Future<void> Function(WidgetTester tester) body) =>
-      testWidgets(what, (tester) async {
-        await start(tester);
-        await body(tester);
-        await leave(tester);
-      });
 
   /// Tailarr asks two things, and its answer came to its end.
   Future<void> twoQuestions(WidgetTester tester) async {
@@ -421,6 +289,245 @@ void main() {
         says('This can’t be undone. Only the button does it.'),
         findsOneWidget,
       );
+    });
+  });
+
+  // Servers from 0.278.0 on: people ask in words, and act with a tap.
+  group('A card that stays', () {
+    Map again(String title) => {
+          'tool': 'preview_request',
+          'args': {'title': title},
+          'names': {},
+        };
+    final pale = find.byWidgetPredicate(
+      (one) => one is AnimatedOpacity && one.opacity == 0.4,
+    );
+
+    Future<void> twoCards(WidgetTester tester) async {
+      await write(tester, 'Can we get The Example and The Other?');
+      talks.last
+        ..text('Two things.')
+        ..asks('yes-1', 'Request “The Example”?', again: again('The Example'))
+        ..asks('yes-2', 'Request “The Other”?', again: again('The Other'))
+        ..end('a1');
+      await settle(tester);
+    }
+
+    Conversation kept() => ChatStore.all(ChatStore.owner).single;
+
+    check('can be tapped long after, and shows what came of it', (tester) async {
+      await twoCards(tester);
+      await write(tester, 'No. What else is there?');
+      talks.last
+        ..text('A lot.')
+        ..end('a2');
+      await settle(tester, const Duration(hours: 3));
+      expect(button('Yes'), findsNWidgets(2));
+      expect(pale, findsNothing);
+
+      final turns = kept().turns.length;
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      expect(talks.last.body, {
+        'tap': {'question': 'yes-1', 'yes': true},
+      });
+      expect(says('Doing it'), findsOneWidget);
+      talks.last
+        ..done('Requested “The Example”.')
+        ..text('Requested “The Example”.')
+        ..end('a3');
+      await settle(tester);
+      expect(says('Requested “The Example”.'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(button('Yes'), findsOneWidget);
+      expect(kept().turns, hasLength(turns), reason: 'the list would jump');
+      expect(kept().after, 'a2');
+
+      await write(tester, 'And now?');
+      final said = json.encode(talks.last.body['said']);
+      expect(said, contains('They tapped Yes. Requested “The Example”.'));
+      expect(said, isNot(contains('“The Other”? They')));
+      talks.last.end('a4');
+    });
+
+    check('waits for no other, and goes out once', (tester) async {
+      await twoCards(tester);
+      await write(tester, 'Something slow');
+      final slow = talks.last;
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await tester.tap(inQuestion('The Other', 'No'));
+      await settle(tester);
+      expect(talks, hasLength(4));
+      for (final talk in talks.skip(2)) {
+        final yes = talk.body['tap']['yes'] as bool;
+        if (yes) talk.done('Requested.');
+        talk
+          ..text(yes ? 'Requested.' : 'All right, nothing was changed.')
+          ..end('x');
+      }
+      await settle(tester);
+      expect(says('Requested.'), findsOneWidget);
+      expect(says('All right, nothing was changed.'), findsOneWidget);
+      slow
+        ..text('There.')
+        ..end('a2');
+      await settle(tester);
+      expect(says('There.'), findsOneWidget);
+      expect(kept().after, 'a2');
+    });
+
+    check('is pale when its time is over, and a tap refreshes it',
+        (tester) async {
+      await twoCards(tester);
+      await tester.pump(const Duration(hours: 24, seconds: 1));
+      await settle(tester);
+      expect(button('Yes'), findsNothing);
+      expect(pale, findsNWidgets(2));
+      expect(says('Tap to refresh'), findsNWidgets(2));
+
+      await tester.tap(says('The Other”?'));
+      await settle(tester);
+      expect(talks.last.body, {'again': again('The Other')});
+      expect(says('Looking again'), findsOneWidget);
+      talks.last
+        ..asks('yes-9', 'Request “The Other” in HD?', again: again('The Other'))
+        ..end('a2');
+      await settle(tester);
+      expect(pale, findsOneWidget);
+      expect(says('Request “The Other”?'), findsNothing);
+      await tester.tap(inQuestion('The Other', 'Yes'));
+      await settle(tester);
+      expect(talks.last.body['tap'], {'question': 'yes-9', 'yes': true});
+      talks.last.end('a3');
+    });
+
+    check('is pale when the server doesn’t know it any more', (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      talks.last
+        ..line({'event': 'problem', 'why': 'over', 'text': 'Too old.'})
+        ..end('a2', complete: false);
+      await settle(tester);
+      expect(pale, findsOneWidget);
+      await tester.tap(says('Tap to refresh'));
+      await settle(tester);
+      talks.last
+        ..text('“The Example” is here already.')
+        ..end('a3');
+      await settle(tester);
+      expect(says('“The Example” is here already.'), findsOneWidget);
+      expect(pale, findsOneWidget);
+    });
+
+    check('shows what is different since then', (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      talks.last
+        ..text('Something has changed, so nothing was done yet.')
+        ..asks('yes-9', 'Request “The Example”? Alex has to approve it.',
+            again: again('The Example'))
+        ..end('a2');
+      await settle(tester);
+      expect(says('Something has changed'), findsOneWidget);
+      expect(says('Alex has to approve it.'), findsOneWidget);
+      expect(button('Yes'), findsNWidgets(2));
+    });
+
+    check('is never sent twice when its answer broke off', (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      expect(
+        Conversation.fromJson(json.decode(json.encode(kept().toJson())))
+            .turns
+            .first
+            .questions
+            .first
+            .canRefresh(DateTime.now()),
+        isTrue,
+        reason: 'the app was closed in the middle of it',
+      );
+      talks.last.breakOff();
+      await settle(tester);
+      expect(says('this may have gone through'), findsOneWidget);
+      expect(pale, findsOneWidget);
+      expect(button('Yes'), findsOneWidget);
+      await tester.tap(says('Tap to refresh'));
+      await settle(tester);
+      expect(talks.last.body.keys, ['again']);
+      talks.last.end('a3');
+    });
+
+    check('works again when the tap never reached the server', (tester) async {
+      await twoCards(tester);
+      server.answer = (_) => refusal('busy', 'Try again in a minute.');
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      expect(says('Try again in a minute.'), findsOneWidget);
+      expect(button('Yes'), findsNWidgets(2));
+    });
+
+    check('doesn’t bring back a conversation that was deleted', (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      await state(tester).delete(kept());
+      await settle(tester);
+      talks.last
+        ..done('Requested.')
+        ..end('a2');
+      await settle(tester);
+      expect(ChatStore.all(ChatStore.owner), isEmpty);
+    });
+
+    check('keeps what came of it when its conversation is opened again',
+        (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      final answer = talks.last;
+      state(tester).startNew();
+      await settle(tester);
+      state(tester).open(state(tester).earlier.single);
+      await settle(tester);
+      expect(says('may have gone through'), findsNothing);
+      expect(says('Doing it'), findsOneWidget);
+      await write(tester, 'What else is there?');
+      answer
+        ..done('Requested “The Example”.')
+        ..text('Requested “The Example”.')
+        ..end('a2');
+      talks.last
+        ..text('A lot.')
+        ..end('a3');
+      await settle(tester);
+      expect(says('Requested “The Example”.'), findsOneWidget);
+      expect(kept().turns, hasLength(2));
+      expect(kept().turns.first.questions.first.outcome,
+          'Requested “The Example”.');
+    });
+
+    check('doesn’t bring back a conversation of a profile that is gone',
+        (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      await ChatStore.forget(ChatStore.owner);
+      talks.last
+        ..done('Requested.')
+        ..end('a2');
+      await settle(tester);
+      expect(ChatStore.all(ChatStore.owner), isEmpty);
+    });
+
+    check('is counted in the list of the conversations', (tester) async {
+      await twoCards(tester);
+      DashboardRoutes.CONVERSATIONS.go();
+      await settle(tester, const Duration(seconds: 1));
+      expect(says('2 cards wait for a tap'), findsOneWidget);
     });
   });
 
@@ -873,13 +980,13 @@ void main() {
   group('Who reads it', () {
     check('stands there before the first message, and only then',
         (tester) async {
-      expect(says('What you write here goes to OpenAI'), findsOneWidget);
+      expect(says('What you write here goes to the AI service'), findsOneWidget);
       await write(tester, 'Hello');
       talks.last.end('a1');
       await settle(tester);
       state(tester).startNew();
       await settle(tester);
-      expect(says('goes to OpenAI'), findsNothing);
+      expect(says('goes to the AI service'), findsNothing);
     });
 
     check('no backup and no log', (tester) async {
@@ -1040,6 +1147,10 @@ void main() {
           'The House',
         );
       });
+      // What it has only begun by then.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
     });
 
     /// A profile as an older version left it: joined, but without a name from the
@@ -1427,15 +1538,15 @@ void main() {
     });
 
     check('Tailarr answers, asks and does', (tester) async {
-      await tester.tap(button('Can we get Sprite Fright?'));
+      await tester.tap(find.text('Can we get Sprite Fright?'));
       await settle(tester, const Duration(seconds: 5));
       expect(says('Sprite Fright (2021) isn’t here yet.'), findsOneWidget);
       expect(find.byType(ChatPoster), findsOneWidget);
 
       await write(tester, 'Yes please');
       await settle(tester, const Duration(seconds: 5));
-      expect(says('Requested “Sprite Fright” (2021).'), findsOneWidget);
-      await write(tester, 'yes');
+      expect(says('Requested “Sprite Fright” (2021).'), findsNothing);
+      await tester.tap(button('Yes'));
       await settle(tester, const Duration(seconds: 5));
       expect(says('Requested “Sprite Fright” (2021).'), findsOneWidget);
       expect(server.calls, isEmpty, reason: 'the demo went to the network');
@@ -1452,7 +1563,7 @@ void main() {
     });
 
     check('the posters come with the app', (tester) async {
-      await tester.tap(button('What can we watch tonight?'));
+      await tester.tap(find.text('What can we watch tonight?'));
       await settle(tester, const Duration(seconds: 6));
       final pictures = tester
           .widgetList<FadeInImage>(find.byType(FadeInImage))
