@@ -169,6 +169,28 @@ void main() {
       expect(screen, [true]);
     });
 
+    check('its own voice doesn’t come back, and a tap interrupts it',
+        (tester) async {
+      await start(tester);
+      expect(says('Tap to interrupt'), findsNothing);
+      lines.single.say(VoiceSound(tone(5000)));
+      await settle(tester);
+      expect(says('Tap to interrupt'), findsOneWidget);
+      for (var i = 0; i < 20; i++) {
+        sounds.single.microphone!(hum(0.2));
+      }
+      expect(lines.single.heard.expand((s) => s), everyElement(0));
+
+      await tester.tap(says('Tap to interrupt'));
+      await settle(tester, const Duration(seconds: 1));
+      expect(says('Tap to interrupt'), findsNothing);
+      lines.single.heard.clear();
+      for (var i = 0; i < 20; i++) {
+        sounds.single.microphone!(hum(0.2));
+      }
+      expect(lines.single.heard.last, contains(isNot(0)));
+    });
+
     check('the cloud moves with the person and with the answer, until it’s off',
         (tester) async {
       await start(tester);

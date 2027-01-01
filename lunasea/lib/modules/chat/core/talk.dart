@@ -159,7 +159,11 @@ class TalkState extends LunaModuleState implements ChatLine {
           final gate = VoiceGate(voice.hears);
           await audio.captureInto((sound) {
             if (life == _life) loudness.hears(sound, voice.hears);
-            final said = gate.pass(sound, answering: loudness.answers);
+            final said = gate.pass(
+              sound,
+              answering: loudness.answers,
+              deaf: audio.hearsItself,
+            );
             if (said.isNotEmpty) voice.hear(said);
           });
         }
@@ -199,6 +203,14 @@ class TalkState extends LunaModuleState implements ChatLine {
   @override
   void tap(String question, {required bool yes}) =>
       _voice?.tap(question, yes: yes);
+
+  /// The person tapped while it talks: the rest of this answer isn't heard.
+  void hush() {
+    if (!speaking) return;
+    _audio?.hush();
+    _speaking?.hush();
+    loudness.interrupted();
+  }
 
   void _over(String text, {bool again = true}) {
     _close();
@@ -243,7 +255,7 @@ class TalkState extends LunaModuleState implements ChatLine {
   void _on(VoiceEvent event) {
     switch (event) {
       case VoiceSound(:final sound):
-        _audio?.feedPlayback(sound);
+        if (!(_audio?.feedPlayback(sound) ?? false)) return;
         _speaking?.played(sound);
         loudness.says(sound, _voice?.speaks ?? 24000);
       case VoiceHeard(:final text):

@@ -60,11 +60,17 @@ class _Sound extends VoiceAudioIO {
   Future<void> captureInto(void Function(Uint8List pcm16) onChunk) async =>
       microphone = onChunk;
   @override
-  void feedPlayback(Uint8List pcm24) => played.addAll(pcm24);
+  bool get isPlaybackReady => true;
   @override
-  Future<void> stop() async => stopped = true;
+  void toPlayer(Uint8List sound) => played.addAll(sound);
   @override
-  Future<void> dispose() async => stopped = true;
+  Future<void> stop() async {
+    flushPlayback();
+    stopped = true;
+  }
+
+  @override
+  Future<void> dispose() => stop();
 }
 
 void main() {
@@ -160,6 +166,33 @@ void main() {
       (VoiceRole.tool, 'search({}) → Found'),
       (VoiceRole.assistant, 'Yes.'),
     ]);
+  });
+
+  test('its own voice never goes out, and a tap ends the answer', () async {
+    await state.startVoice();
+    Uint8List loud(int ms) => Uint8List.sublistView(
+      Int16List.fromList([
+        for (var i = 0; i < 16 * ms; i++) (i % 107 - 53) * 60,
+      ]),
+    );
+    sound.microphone!(loud(400));
+    expect(voice.heard.expand((s) => s).any((byte) => byte != 0), isTrue);
+    voice.heard.clear();
+    voice.says(VoiceSound(loud(2000)));
+    sound.microphone!(loud(1000));
+    expect(voice.heard, isNotEmpty);
+    expect(voice.heard.expand((s) => s).any((byte) => byte != 0), isFalse);
+
+    final played = sound.played.length;
+    state.hush();
+    expect(state.activity, VoiceActivity.listening);
+    voice.says(VoiceSound(loud(500)));
+    expect(sound.played.length, played);
+    expect(state.activity, VoiceActivity.listening);
+    voice.says(const VoiceDone());
+    voice.says(VoiceSound(loud(100)));
+    expect(sound.played.length, greaterThan(played));
+    await state.stopVoice();
   });
 
   test('without the microphone nothing is played', () async {

@@ -38,9 +38,18 @@ class VoiceGate {
 
   bool get open => _open > 0;
 
-  /// What to send in place of [sound]. [answering]: the loudspeaker talks, and some of
-  /// that comes back, so somebody has to say more to get through.
-  Uint8List pass(Uint8List sound, {bool answering = false}) {
+  /// What to send in place of [sound]. [answering]: the answer is in somebody's ears, and a
+  /// little of it may come back, so they have to say more to get through. [deaf]: it's in the
+  /// air, and it is a voice, too. Nothing tells it from a person, so nothing goes through.
+  Uint8List pass(Uint8List sound, {bool answering = false, bool deaf = false}) {
+    if (deaf) {
+      _rest.clear();
+      _past.clear();
+      _open = _pitched = _loud = _rises = 0;
+      _low = 0.0;
+      _high = -120.0;
+      return Uint8List(sound.length);
+    }
     _rest.add(sound);
     final all = _rest.takeBytes();
     final out = BytesBuilder(copy: false);

@@ -9,6 +9,7 @@
 ///   record  (mic)  --16kHz s16le mono PCM-->  session.sendAudioChunk
 ///   session.audio  --24kHz s16le mono PCM-->  flutter_sound (speaker)
 ///   session.interrupted (barge-in)         -->  flushPlayback()
+/// The sound for the speaker waits in a [PlaybackQueue] first.
 ///
 /// ## The AVAudioSession trap (documented mitigation)
 /// `record` and `flutter_sound` each, by default, call
@@ -79,10 +80,14 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:audio_session/audio_session.dart';
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:flutter_sound/flutter_sound.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 
+import 'package:lunasea/modules/chat/core/speaking.dart';
+import 'package:lunasea/modules/voice/core/playback_queue.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_probe.dart';
 import 'package:lunasea/modules/voice/core/gemini_live_client.dart'
     show kMicSampleRate, kOutputSampleRate;
@@ -120,6 +125,60 @@ class VoiceAudioIO {
   // nothing and keeps the accounting testable off-device.
   late final AudioRecorder _recorder = AudioRecorder();
   late final FlutterSoundPlayer _player = FlutterSoundPlayer();
+
+  late final PlaybackQueue _queue = PlaybackQueue(rate: speaks, play: toPlayer);
+
+  /// Hand a piece to the native player.
+  @visibleForTesting
+  void toPlayer(Uint8List sound) => _player.uint8ListSink?.add(sound);
+
+  /// How long after its last sound the microphone may still hear the answer: what
+  /// the player and the phone hold back, and the room.
+  static const Duration kAfterwards = Duration(milliseconds: 600);
+
+  /// The answer is in the air, so the microphone hears it, too.
+  ///
+  /// ⚠️ The phone's echo canceller is on, but it leaves enough that the one who
+  /// answers took its own voice for the person, and answered itself (build 55).
+  bool get hearsItself =>
+      outLoud && clock.now().isBefore(_queue.loudUntil.add(kAfterwards));
+
+  /// Does the answer come from a loudspeaker? False when it's in somebody's ears.
+  @visibleForTesting
+  bool outLoud = true;
+  StreamSubscription<void>? _routes;
+
+  Future<void> _lookAtRoute() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      final route = await AVAudioSession().currentRoute;
+      outLoud = isLoud(route.outputs.map((port) => port.portType));
+    } catch (_) {
+      outLoud = true;
+    }
+  }
+
+  static bool isLoud(Iterable<AVAudioSessionPort> outputs) =>
+      outputs.isEmpty ||
+      !outputs.every(
+        const {
+          AVAudioSessionPort.headphones,
+          AVAudioSessionPort.bluetoothHfp,
+          AVAudioSessionPort.bluetoothLe,
+          AVAudioSessionPort.builtInReceiver,
+        }.contains,
+      );
+
+  /// The person wants the rest of this answer no more. Whether one that arrives is still
+  /// of it, nobody says: it is as long as there's no pause between its pieces.
+  DateTime? _hushed;
+  DateTime? _arrived;
+  static const Duration _pause = Duration(milliseconds: 800);
+
+  void hush() {
+    _queue.drop();
+    _hushed = _arrived = clock.now();
+  }
 
   bool _sessionConfigured = false;
   bool _playerReady = false;
@@ -315,14 +374,25 @@ class VoiceAudioIO {
   }
 
   /// Feed one chunk of Gemini's output PCM to the speaker.
-  void feedPlayback(Uint8List pcm24) {
-    if (!_playerReady) return;
-    final now = DateTime.now();
+  /// False when it isn't played.
+  bool feedPlayback(Uint8List pcm24) {
+    if (!isPlaybackReady) return false;
+    final now = clock.now();
+    final hushed = _hushed;
+    if (hushed != null) {
+      if (!Speaking.isLoud(pcm24)) return false;
+      final more = now.difference(_arrived!) < _pause;
+      _arrived = now;
+      if (more && now.difference(hushed) < const Duration(seconds: 30)) {
+        return false;
+      }
+      _hushed = null;
+    }
     final until = _suppressFeedUntil;
     if (until != null) {
       if (now.isBefore(until)) {
         _chunksDropped += 1; // barge-in drain window
-        return;
+        return false;
       }
       _suppressFeedUntil = null;
     }
@@ -339,52 +409,27 @@ class VoiceAudioIO {
     _lastFeedAt = now;
     _chunks += 1;
     _bytes += pcm24.length;
-    _player.uint8ListSink?.add(pcm24);
+    _queue.add(pcm24);
+    return true;
   }
 
-  /// Barge-in / abandon: stop feeding the abandoned model turn.
+  /// Somebody spoke over the answer: the rest of it is never heard.
   ///
-  /// ⚠️ This used to `stopPlayer()` + `startPlayerFromStream()` — destroying and
-  /// rebuilding the native `AVAudioEngine` on a transient event. That is the
-  /// path that crashed build 48 (see the class doc), and the same teardown is
-  /// what produced the stutter (discard, then re-preroll). It no longer touches
-  /// the engine.
-  ///
-  /// ⚠️ **The cost is NOT ~170ms, and an earlier version of this comment said
-  /// it was.** That number described the native 8KB buffer and would have been
-  /// right if [feedPlayback] fed the engine directly. It does not: it adds every
-  /// chunk to `_player.uint8ListSink`, and in `flutter_sound` 9.30 that sink is
-  /// a plain **unbounded** `StreamController` (`_pcmUint8Controller =
-  /// StreamController();`) whose subscription pauses itself on each `_feed`,
-  /// i.e. it drains at real-time playback rate. Gemini Live streams TTS FASTER
-  /// than real time, so at any moment the queued backlog is
-  /// *(generated so far − played so far)* — potentially **seconds**.
-  ///
-  /// So a barge-in currently drops almost nothing already queued;
-  /// [kBargeInSuppression] only refuses chunks that arrive AFTER it. The model
-  /// can keep talking over the user for the length of that backlog.
-  ///
-  /// The corroborating detail: the OLD code's comment said flush existed to
-  /// "drop everything still queued for the abandoned model turn". If the buffer
-  /// really were 170ms, that flush would never have been worth writing.
-  ///
-  /// This is still the right trade against a process abort — a stale tail is a
-  /// UX defect, a SIGABRT is a crash — but it is a MUCH bigger stale tail than
-  /// was claimed, and it is a KNOWN, MEASURED cost rather than a rounding error.
-  /// Bounding it needs real backpressure (feed with an awaited
-  /// `feedUint8FromStream`, keeping ≤1 buffer in flight behind an app-side queue
-  /// that CAN be dropped). Tracked separately — do not "fix" it by restoring the
-  /// engine teardown, which is the crash.
+  /// ⚠️ This doesn't touch the native engine. Rebuilding it here is the path that
+  /// crashed build 48 (see the class doc). What the player has already is played
+  /// to its end, and that is [PlaybackQueue.ahead] at the most.
   void flushPlayback({VoiceFlushCause cause = VoiceFlushCause.bargeIn}) {
     flushes += 1;
     flushesByCause[cause] = (flushesByCause[cause] ?? 0) + 1;
-    if (!_playerReady) return;
-    _suppressFeedUntil = DateTime.now().add(kBargeInSuppression);
+    _queue.drop();
+    _hushed = null;
+    if (!isPlaybackReady) return;
+    _suppressFeedUntil = clock.now().add(kBargeInSuppression);
   }
 
   /// Clear any barge-in suppression — called when a new model turn starts, so a
   /// fresh reply is never silenced by a stale window.
-  void resumePlayback() => _suppressFeedUntil = null;
+  void resumePlayback() => _suppressFeedUntil = _hushed = null;
 
   /// The mic configuration, hoisted to a named constant so the two flags that
   /// are load-bearing and invisible (`echoCancel`, `audioInterruption`) can be
@@ -421,6 +466,12 @@ class VoiceAudioIO {
   /// is OFF so `record` uses our shared session and never touches the category.
   Future<Stream<Uint8List>> startCapture() async {
     await configureSession();
+    await _lookAtRoute();
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      _routes ??= AVAudioSession().routeChangeStream.listen(
+        (_) => unawaited(_lookAtRoute()),
+      );
+    }
     return _recorder.startStream(micConfigAt(hears));
   }
 
@@ -471,6 +522,11 @@ class VoiceAudioIO {
   /// Never throws — see [_teardownStep].
   Future<void> stop() async {
     await stopCapture();
+    _queue.drop();
+    await _teardownStep('stop watching the route', () async {
+      await _routes?.cancel();
+    });
+    _routes = null;
     _playerReady = false;
     _suppressFeedUntil = null;
     if (_player.isOpen()) {
