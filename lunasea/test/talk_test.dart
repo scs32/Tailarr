@@ -681,6 +681,35 @@ void main() {
       expect(button('Talk Again'), findsOneWidget);
     });
 
+    check('by a lost connection, again and again, without a word',
+        (tester) async {
+      const gone =
+          VoiceClosed('broke', text: 'The line broke off.', broke: true);
+      await start(tester);
+      for (var i = 0; i < 3; i++) {
+        await settle(tester, const Duration(seconds: 15));
+        lines.last.say(gone);
+        await settle(tester);
+      }
+      expect(lines, hasLength(2), reason: 'each one costs money');
+      expect(button('Talk Again'), findsOneWidget);
+    });
+
+    check('by a lost connection, and again after somebody spoke',
+        (tester) async {
+      const gone =
+          VoiceClosed('broke', text: 'The line broke off.', broke: true);
+      await start(tester);
+      for (var i = 0; i < 3; i++) {
+        lines.last.say(const VoiceHeard('Hello'));
+        await settle(tester, const Duration(seconds: 15));
+        lines.last.say(gone);
+        await settle(tester);
+      }
+      expect(lines, hasLength(4));
+      expect(talk(tester).phase, TalkPhase.open);
+    });
+
     check('by a lost connection while nobody talked, and stays closed',
         (tester) async {
       await start(tester);

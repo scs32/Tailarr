@@ -57,6 +57,10 @@ class TalkState extends LunaModuleState implements ChatLine {
   AppLifecycleListener? _lifecycle;
   DateTime? _openSince;
 
+  /// After a break the line may open once by itself, and once more only after
+  /// somebody spoke. Otherwise a phone on a table opens one after the other.
+  bool _mayReopen = false;
+
   /// Counts up with every end, so what was still being opened is thrown away.
   int _life = 0;
 
@@ -80,7 +84,12 @@ class TalkState extends LunaModuleState implements ChatLine {
 
   /// Open the line. False when this server has the voice of before instead,
   /// which has its own page.
-  Future<bool> start() async {
+  Future<bool> start() {
+    _mayReopen = true;
+    return _start();
+  }
+
+  Future<bool> _start() async {
     if (_phase != TalkPhase.off || !_chat.lineOpens(this)) return true;
     final life = ++_life;
     _phase = TalkPhase.opening;
@@ -216,6 +225,7 @@ class TalkState extends LunaModuleState implements ChatLine {
       case VoiceInterrupted():
         _playback?.hush();
       case VoiceHeard(:final text):
+        _mayReopen = true;
         _caption(text, mine: true);
       case VoiceSays(:final text):
         _caption(text, mine: false);
@@ -250,12 +260,13 @@ class TalkState extends LunaModuleState implements ChatLine {
 
   void _onClosed(VoiceClosed event) {
     // A phone that changes its network loses the line in the middle of a talk.
-    // Once it opens a new one by itself. One that didn't last is no help.
+    // Then it opens a new one by itself. One that didn't last is no help.
     final lasted = clock.now().difference(_openSince ?? clock.now());
-    final talking = closesAt == null;
+    final again = event.broke && _mayReopen && closesAt == null;
     _close(how: ChatTurnState.broke);
-    if (event.broke && talking && lasted > const Duration(seconds: 10)) {
-      unawaited(start());
+    if (again && lasted > const Duration(seconds: 10)) {
+      _mayReopen = false;
+      unawaited(_start());
       return;
     }
     ended = (text: event.text, again: event.again);
