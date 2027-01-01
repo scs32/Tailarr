@@ -126,6 +126,16 @@ void main() {
     });
   });
 
+  testWidgets('a late refusal never ends a newer sign-in', (tester) async {
+    await openProfiles({'Home': serverProfile(token: 'old')});
+    server.answer = (_) => refused;
+    await open(tester);
+    LunaProfile.current.serverAdminToken = 'new';
+    await settle(tester, const Duration(seconds: 8));
+    expect(find.text('Connect This Device'), findsOneWidget);
+    expect(LunaProfile.current.serverAdminToken, 'new');
+  });
+
   for (final status in [401, 403]) {
     testWidgets('$status: offers to connect, and only 401 ends the sign-in',
         (tester) async {
@@ -320,6 +330,24 @@ void main() {
           call.path == '/api/users' ? Answer.json(people()) : other(call);
       await open(tester, const PersonDetailsRoute(id: 'p1'));
       expect(app('Notifications'), findsOneWidget);
+    });
+
+    testWidgets('what is left over after a deletion is said', (tester) async {
+      await openProfiles({'Home': serverProfile(token: 't')});
+      server.answer = (call) => switch (call.path) {
+            '/api/users' => Answer.json(people()),
+            '/api/people' => Answer.json(
+                {'ok': true, 'error': 'One device could not be removed.'}),
+            _ => other(call),
+          };
+      await open(tester, const PersonDetailsRoute(id: 'p1'));
+      await tester.tap(find.text('Delete'));
+      await settle(tester, const Duration(seconds: 1));
+      await tester.tap(find.text('Delete').last);
+      await settle(tester, const Duration(seconds: 1));
+      expect(server.to('/api/people', 'POST').single.body['do'], 'delete');
+      expect(says('One device could not be removed.'), findsOneWidget);
+      await settle(tester, const Duration(seconds: 8));
     });
 
     testWidgets('an app page survives without the addresses', (tester) async {
