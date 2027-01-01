@@ -10,6 +10,10 @@ class ChatQuestion {
     this.onlyButton = false,
     this.over = false,
     this.said,
+    this.again,
+    this.changed = false,
+    this.outcome,
+    this.note,
   });
 
   factory ChatQuestion.from(ChatAsks asks, DateTime now) => ChatQuestion(
@@ -18,6 +22,7 @@ class ChatQuestion {
         until: now.add(asks.lasts),
         buttons: asks.buttons,
         onlyButton: asks.onlyButton,
+        again: asks.again,
       );
 
   factory ChatQuestion.fromJson(Map json) => ChatQuestion(
@@ -31,6 +36,10 @@ class ChatQuestion {
         onlyButton: json['only_button'],
         over: json['over'],
         said: json['said'],
+        again: json['again'] is Map ? Map.from(json['again']) : null,
+        changed: json['changed'] ?? false,
+        outcome: json['outcome'],
+        note: json['note'],
       );
 
   final String id;
@@ -39,13 +48,52 @@ class ChatQuestion {
   final List<({String text, bool yes})> buttons;
   final bool onlyButton;
 
-  /// The next message was sent, or its answer broke off.
+  /// What makes this card once more, see [ChatAsks.again].
+  final Map<String, dynamic>? again;
+
+  /// It works until [until], whatever else is said. A question of an older
+  /// server ends with the next message.
+  bool get stays => again != null;
+
+  /// The next message was sent, or its answer broke off, or the server doesn't
+  /// know it any more.
   bool over;
 
   /// The button that was tapped.
   bool? said;
 
-  bool isOpen(DateTime now) => !over && said == null && now.isBefore(until);
+  /// Something was really changed, and [outcome] says what.
+  bool changed;
+
+  /// What came of the tap, in Tailarr's own words.
+  String? outcome;
+
+  /// Why it's here once more, or why the tap did nothing.
+  String? note;
+
+  /// The server works on it right now: "Doing it". Never kept.
+  String? doing;
+
+  bool isOpen(DateTime now) =>
+      !over && said == null && doing == null && now.isBefore(until);
+
+  /// It is shown pale, and a tap brings it back with what is true then.
+  bool canRefresh(DateTime now) =>
+      stays && said == null && doing == null && !isOpen(now);
+
+  /// For the server: what was asked, and what came of it.
+  String get told => [
+        text,
+        if (said != null && stays) 'They tapped ${said! ? 'Yes' : 'No'}.',
+        if (outcome != null) outcome!,
+      ].join(' ');
+
+  /// Nobody knows what came of the tap. It's never sent twice.
+  void brokeOff() {
+    said = null;
+    over = true;
+    note = 'The connection broke off, so this may have gone through.';
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -57,6 +105,12 @@ class ChatQuestion {
         'only_button': onlyButton,
         'over': over,
         'said': said,
+        if (stays) ...{
+          'again': again,
+          'changed': changed,
+          'outcome': outcome,
+          'note': note,
+        },
       };
 }
 
@@ -240,6 +294,12 @@ class Conversation {
     for (final turn in turns.where((one) => one.running)) {
       breakOff(turn, ChatTurnState.broke);
     }
+    for (final one in turns.expand((turn) => turn.questions)) {
+      // ⚠️ It may have gone through. A fresh card says what is true.
+      if (one.stays && one.said != null && one.outcome == null) {
+        one.brokeOff();
+      }
+    }
   }
 
   final String id;
@@ -262,6 +322,10 @@ class Conversation {
   /// Its first words.
   String get title =>
       turns.where((one) => one.you.isNotEmpty).firstOrNull?.you ?? '';
+
+  /// How many cards still wait for a tap.
+  int waiting(DateTime now) =>
+      openQuestions(now).where((question) => question.stays).length;
 
   Iterable<ChatQuestion> openQuestions(DateTime now) => turns
       .expand((turn) => turn.questions)
@@ -286,7 +350,7 @@ class Conversation {
           turn.text,
           for (final one in turn.changes)
             if (!turn.text.contains(one)) one,
-          for (final one in turn.questions) one.text,
+          for (final one in turn.questions) one.told,
         ]
             .where((text) => text.isNotEmpty)
             .join('\n\n'),

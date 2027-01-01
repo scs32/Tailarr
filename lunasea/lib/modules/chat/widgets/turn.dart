@@ -301,68 +301,123 @@ class ChatQuestionView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<ChatState>();
-    final open = question.isOpen(clock.now());
+    final now = clock.now();
+    final open = question.isOpen(now);
+    final refresh = question.canRefresh(now) && !asking;
+    final pale = refresh || !question.stays && !open && question.said == null;
     return LunaCard(
       context: context,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: LunaUI.MARGIN_SIZE_HALF),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: LunaUI.MARGIN_H_DEFAULT_V_HALF,
-              child: Text(
-                question.text,
-                style: const TextStyle(
-                  color: LunaColours.white,
-                  fontSize: LunaUI.FONT_SIZE_H3,
+      child: InkWell(
+        onTap: refresh
+            ? () => context.read<ChatState>().refresh(question)
+            : null,
+        child: Padding(
+          padding:
+              const EdgeInsets.symmetric(vertical: LunaUI.MARGIN_SIZE_HALF),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (question.note?.isNotEmpty ?? false)
+                _small(question.note!, color: LunaColours.orange),
+              AnimatedOpacity(
+                key: const ValueKey('card'),
+                duration: const Duration(milliseconds: LunaUI.ANIMATION_SPEED),
+                opacity: pale ? 0.4 : 1.0,
+                child: Padding(
+                  padding: LunaUI.MARGIN_H_DEFAULT_V_HALF,
+                  child: Text(
+                    question.text,
+                    style: const TextStyle(
+                      color: LunaColours.white,
+                      fontSize: LunaUI.FONT_SIZE_H3,
+                    ),
+                  ),
                 ),
               ),
-            ),
-            if (open && question.onlyButton)
-              _small('This can’t be undone. Only the button does it.'),
-            if (open)
-              LunaButtonContainer(
-                children: [
-                  for (final button in question.buttons)
-                    LunaButton.text(
-                      text: button.text,
-                      icon: null,
-                      backgroundColor: !button.yes
-                          ? null
-                          : question.onlyButton
-                              ? LunaColours.red
-                              : LunaColours.accent,
-                      onTap: state.busy || asking
-                          ? null
-                          : () => context
-                              .read<ChatState>()
-                              .tap(question, yes: button.yes),
-                    ),
-                ],
-              )
-            else
-              _small(
-                switch (question.said) {
-                  true => 'You said yes.',
-                  false => 'You said no.',
-                  null => 'This question is over.',
-                },
-              ),
-          ],
+              if (open && question.onlyButton)
+                _small(
+                  question.stays
+                      ? 'This can’t be undone.'
+                      : 'This can’t be undone. Only the button does it.',
+                ),
+              if (question.doing != null)
+                _Looking(question.doing!)
+              else if (open)
+                LunaButtonContainer(
+                  children: [
+                    for (final button in question.buttons)
+                      LunaButton.text(
+                        text: button.text,
+                        icon: null,
+                        backgroundColor: !button.yes
+                            ? null
+                            : question.onlyButton
+                                ? LunaColours.red
+                                : LunaColours.accent,
+                        onTap: asking || state.busy && !question.stays
+                            ? null
+                            : () => context
+                                .read<ChatState>()
+                                .tap(question, yes: button.yes),
+                      ),
+                  ],
+                )
+              else if (refresh)
+                const _Refresh()
+              else if (question.changed && question.outcome != null)
+                _Done(question.outcome!)
+              else
+                _small(
+                  question.outcome?.isNotEmpty ?? false
+                      ? question.outcome!
+                      : switch (question.said) {
+                          true => 'You said yes.',
+                          false => 'You said no.',
+                          null => 'This question is over.',
+                        },
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _small(String text) => Padding(
+  Widget _small(String text, {Color color = LunaColours.grey}) => Padding(
         padding: LunaUI.MARGIN_H_DEFAULT_V_HALF.copyWith(top: 0),
         child: Text(
           text,
-          style: const TextStyle(
-            color: LunaColours.grey,
-            fontSize: LunaUI.FONT_SIZE_H4,
-          ),
+          style: TextStyle(color: color, fontSize: LunaUI.FONT_SIZE_H4),
         ),
       );
+}
+
+/// Below a card that doesn't work any more.
+class _Refresh extends StatelessWidget {
+  const _Refresh();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: LunaUI.MARGIN_H_DEFAULT_V_HALF,
+      child: Row(
+        children: [
+          Icon(
+            Icons.refresh_rounded,
+            color: LunaColours.accent,
+            size: LunaUI.FONT_SIZE_H3 + 6.0,
+          ),
+          SizedBox(width: LunaUI.MARGIN_SIZE_HALF),
+          Text(
+            'Tap to refresh',
+            style: TextStyle(
+              color: LunaColours.accent,
+              fontSize: LunaUI.FONT_SIZE_H3,
+              fontWeight: LunaUI.FONT_WEIGHT_BOLD,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

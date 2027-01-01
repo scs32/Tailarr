@@ -97,8 +97,11 @@ class ChatState extends LunaModuleState {
     notifyListeners();
   }
 
+  bool _gone = false;
+
   @override
   void dispose() {
+    _gone = true;
     _letGo();
     super.dispose();
   }
@@ -194,6 +197,7 @@ class ChatState extends LunaModuleState {
   }
 
   Future<void> delete(Conversation one) async {
+    _deleted.add(one.id);
     if (one.id == current.id) startNew();
     await ChatStore.delete(one);
     _others = earlier.isNotEmpty || lost.isNotEmpty;
@@ -205,6 +209,7 @@ class ChatState extends LunaModuleState {
 
   /// What somebody was asked about: [own] ones, and those of [lost].
   Future<void> deleteThese(List<Conversation> own, List<String> lost) async {
+    _deleted.addAll(own.map((one) => one.id));
     if (own.any((one) => one.id == current.id)) startNew();
     await ChatStore.deleteThese(own, lost);
     _others = earlier.isNotEmpty || this.lost.isNotEmpty;
@@ -253,10 +258,13 @@ class ChatState extends LunaModuleState {
         if (current.after != null) 'after': current.after,
       };
 
-  /// The next message, and the questions that are over with it: here as on the
-  /// server their buttons are gone.
+  /// The next message, and the questions of an older server that are over with
+  /// it: here as there their buttons are gone.
   ChatTurn _next(String message) {
-    final open = current.openQuestions(clock.now()).toList();
+    final open = current
+        .openQuestions(clock.now())
+        .where((one) => !one.stays)
+        .toList();
     for (final one in open) {
       one.over = true;
     }
@@ -267,7 +275,14 @@ class ChatState extends LunaModuleState {
 
   /// A tap on a button of [question]. It answers that one and no other.
   Future<void> tap(ChatQuestion question, {required bool yes}) async {
-    if (busy || !question.isOpen(clock.now())) return;
+    if (!question.isOpen(clock.now())) return;
+    if (question.stays) {
+      question.said = yes;
+      return _onCard(question, yes ? 'Doing it' : 'One moment', {
+        'tap': {'question': question.id, 'yes': yes},
+      });
+    }
+    if (busy) return;
     question.said = yes;
     final turn = ChatTurn.tap(question, yes);
     if (_line != null) {
@@ -281,6 +296,97 @@ class ChatState extends LunaModuleState {
       nothingHappened: () => question.said = null,
     );
   }
+
+  /// Bring back a card that is over, with what is true now. Changes nothing.
+  Future<void> refresh(ChatQuestion question) async {
+    if (!question.canRefresh(clock.now())) return;
+    await _onCard(question, 'Looking again', {'again': question.again});
+  }
+
+  /// What a tap does on a card that stays. It needs no model, so it waits for no
+  /// answer and no other card, and what comes of it is shown on the card itself.
+  Future<void> _onCard(
+    ChatQuestion question,
+    String doing,
+    Map<String, dynamic> body,
+  ) async {
+    final conversation = current;
+    question
+      ..doing = doing
+      ..note = null
+      ..outcome = null;
+    unawaited(_changed(conversation));
+
+    final words = StringBuffer();
+    ChatAsks? fresh;
+    ChatProblem? problem;
+    var whole = false;
+    try {
+      final client = await _client();
+      await for (final event in client.send(body, cancel: CancelToken())) {
+        switch (event) {
+          case ChatText():
+            words.write(event.text);
+          case ChatDone():
+            question.changed = true;
+          case ChatAsks():
+            fresh = event;
+          case ChatProblem():
+            problem = event;
+          case ChatEnd():
+            whole = event.complete;
+          default:
+        }
+      }
+      final said = words.toString().trim();
+      if (fresh != null) {
+        final now = ChatQuestion.from(fresh, clock.now())
+          ..note = said.isEmpty ? null : said;
+        for (final turn in conversation.turns) {
+          final at = turn.questions.indexOf(question);
+          if (at >= 0) turn.questions[at] = now;
+        }
+      } else if (whole && question.said != null) {
+        question.outcome = said;
+      } else if (whole) {
+        question.note = said;
+      } else if (problem?.why == 'over') {
+        question
+          ..said = null
+          ..over = true;
+      } else if (question.said == null) {
+        question.note = problem?.text;
+      } else {
+        question
+          ..brokeOff()
+          ..note = problem?.text;
+      }
+    } on ChatRefused catch (no) {
+      question
+        ..said = null
+        ..note = no.text;
+    } on ChatNotSent {
+      question
+        ..said = null
+        ..note = 'This didn’t reach your server.';
+    } catch (error) {
+      if (question.said == null) {
+        question.note = 'The connection broke off.';
+      } else {
+        question.brokeOff();
+      }
+      if (error is! ChatBrokeOff) {
+        // ⚠️ Only what kind of error: nobody's words belong in the log.
+        LunaLogger().warning('A card broke off: ${error.runtimeType}');
+      }
+    }
+    question.doing = null;
+    // Deleted in the meantime: then it must not come back.
+    if (_gone || _deleted.contains(conversation.id)) return;
+    await _changed(conversation);
+  }
+
+  final _deleted = <String>{};
 
   /// What the button below [turn] would do now.
   ChatAgain againFor(ChatTurn turn) {
@@ -484,7 +590,7 @@ class ChatState extends LunaModuleState {
     }
   }
 
-  /// A question is over after five minutes, also while nobody does anything.
+  /// A question ends by itself, also while nobody does anything.
   void _watchTheClock() {
     _expiry?.cancel();
     final now = clock.now();

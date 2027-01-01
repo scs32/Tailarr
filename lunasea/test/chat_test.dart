@@ -13,12 +13,14 @@ import 'package:hive_ce/hive.dart';
 import 'package:lunasea/core.dart';
 import 'package:lunasea/database/config.dart';
 import 'package:lunasea/database/database.dart';
+import 'package:lunasea/modules/chat/core/conversation.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
 import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/modules/chat/widgets/home.dart';
 import 'package:lunasea/modules/chat/widgets/turn.dart';
 import 'package:lunasea/modules/voice/widgets/assistant_view.dart';
 import 'package:lunasea/router/router.dart';
+import 'package:lunasea/router/routes/dashboard.dart';
 import 'package:lunasea/system/demo/demo.dart';
 import 'package:lunasea/utils/profile_tools.dart';
 
@@ -41,11 +43,13 @@ class Talk {
 
   void line(Object line) => _lines.add(line);
   void text(String text) => line({'event': 'text', 'text': text});
-  void asks(String id, String text, {bool onlyButton = false}) => line({
+  void asks(String id, String text, {bool onlyButton = false, Map? again}) =>
+      line({
         'event': 'question',
         'id': id,
         'text': text,
-        'expires_in': 300,
+        'expires_in': again == null ? 300 : 24 * 60 * 60,
+        if (again != null) 'again': again,
         'only_button': onlyButton,
         'buttons': [
           {'text': 'Yes', 'yes': true},
@@ -421,6 +425,205 @@ void main() {
         says('This can’t be undone. Only the button does it.'),
         findsOneWidget,
       );
+    });
+  });
+
+  // Servers from 0.278.0 on: people ask in words, and act with a tap.
+  group('A card that stays', () {
+    Map again(String title) => {
+          'tool': 'preview_request',
+          'args': {'title': title},
+          'names': {},
+        };
+    final pale = find.byWidgetPredicate(
+      (one) => one is AnimatedOpacity && one.opacity == 0.4,
+    );
+
+    Future<void> twoCards(WidgetTester tester) async {
+      await write(tester, 'Can we get The Example and The Other?');
+      talks.last
+        ..text('Two things.')
+        ..asks('yes-1', 'Request “The Example”?', again: again('The Example'))
+        ..asks('yes-2', 'Request “The Other”?', again: again('The Other'))
+        ..end('a1');
+      await settle(tester);
+    }
+
+    Conversation kept() => ChatStore.all(ChatStore.owner).single;
+
+    check('can be tapped long after, and shows what came of it', (tester) async {
+      await twoCards(tester);
+      await write(tester, 'No. What else is there?');
+      talks.last
+        ..text('A lot.')
+        ..end('a2');
+      await settle(tester, const Duration(hours: 3));
+      expect(button('Yes'), findsNWidgets(2));
+      expect(pale, findsNothing);
+
+      final turns = kept().turns.length;
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      expect(talks.last.body, {
+        'tap': {'question': 'yes-1', 'yes': true},
+      });
+      expect(says('Doing it'), findsOneWidget);
+      talks.last
+        ..done('Requested “The Example”.')
+        ..text('Requested “The Example”.')
+        ..end('a3');
+      await settle(tester);
+      expect(says('Requested “The Example”.'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(button('Yes'), findsOneWidget);
+      expect(kept().turns, hasLength(turns), reason: 'the list would jump');
+      expect(kept().after, 'a2');
+
+      await write(tester, 'And now?');
+      final said = json.encode(talks.last.body['said']);
+      expect(said, contains('They tapped Yes. Requested “The Example”.'));
+      expect(said, isNot(contains('“The Other”? They')));
+      talks.last.end('a4');
+    });
+
+    check('waits for no other, and goes out once', (tester) async {
+      await twoCards(tester);
+      await write(tester, 'Something slow');
+      final slow = talks.last;
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await tester.tap(inQuestion('The Other', 'No'));
+      await settle(tester);
+      expect(talks, hasLength(4));
+      for (final talk in talks.skip(2)) {
+        final yes = talk.body['tap']['yes'] as bool;
+        if (yes) talk.done('Requested.');
+        talk
+          ..text(yes ? 'Requested.' : 'All right, nothing was changed.')
+          ..end('x');
+      }
+      await settle(tester);
+      expect(says('Requested.'), findsOneWidget);
+      expect(says('All right, nothing was changed.'), findsOneWidget);
+      slow
+        ..text('There.')
+        ..end('a2');
+      await settle(tester);
+      expect(says('There.'), findsOneWidget);
+      expect(kept().after, 'a2');
+    });
+
+    check('is pale when its time is over, and a tap refreshes it',
+        (tester) async {
+      await twoCards(tester);
+      await tester.pump(const Duration(hours: 24, seconds: 1));
+      await settle(tester);
+      expect(button('Yes'), findsNothing);
+      expect(pale, findsNWidgets(2));
+      expect(says('Tap to refresh'), findsNWidgets(2));
+
+      await tester.tap(says('The Other”?'));
+      await settle(tester);
+      expect(talks.last.body, {'again': again('The Other')});
+      expect(says('Looking again'), findsOneWidget);
+      talks.last
+        ..asks('yes-9', 'Request “The Other” in HD?', again: again('The Other'))
+        ..end('a2');
+      await settle(tester);
+      expect(pale, findsOneWidget);
+      expect(says('Request “The Other”?'), findsNothing);
+      await tester.tap(inQuestion('The Other', 'Yes'));
+      await settle(tester);
+      expect(talks.last.body['tap'], {'question': 'yes-9', 'yes': true});
+      talks.last.end('a3');
+    });
+
+    check('is pale when the server doesn’t know it any more', (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      talks.last
+        ..line({'event': 'problem', 'why': 'over', 'text': 'Too old.'})
+        ..end('a2', complete: false);
+      await settle(tester);
+      expect(pale, findsOneWidget);
+      await tester.tap(says('Tap to refresh'));
+      await settle(tester);
+      talks.last
+        ..text('“The Example” is here already.')
+        ..end('a3');
+      await settle(tester);
+      expect(says('“The Example” is here already.'), findsOneWidget);
+      expect(pale, findsOneWidget);
+    });
+
+    check('shows what is different since then', (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      talks.last
+        ..text('Something has changed, so nothing was done yet.')
+        ..asks('yes-9', 'Request “The Example”? Alex has to approve it.',
+            again: again('The Example'))
+        ..end('a2');
+      await settle(tester);
+      expect(says('Something has changed'), findsOneWidget);
+      expect(says('Alex has to approve it.'), findsOneWidget);
+      expect(button('Yes'), findsNWidgets(2));
+    });
+
+    check('is never sent twice when its answer broke off', (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      expect(
+        Conversation.fromJson(json.decode(json.encode(kept().toJson())))
+            .turns
+            .first
+            .questions
+            .first
+            .canRefresh(DateTime.now()),
+        isTrue,
+        reason: 'the app was closed in the middle of it',
+      );
+      talks.last.breakOff();
+      await settle(tester);
+      expect(says('this may have gone through'), findsOneWidget);
+      expect(pale, findsOneWidget);
+      expect(button('Yes'), findsOneWidget);
+      await tester.tap(says('Tap to refresh'));
+      await settle(tester);
+      expect(talks.last.body.keys, ['again']);
+      talks.last.end('a3');
+    });
+
+    check('works again when the tap never reached the server', (tester) async {
+      await twoCards(tester);
+      server.answer = (_) => refusal('busy', 'Try again in a minute.');
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      expect(says('Try again in a minute.'), findsOneWidget);
+      expect(button('Yes'), findsNWidgets(2));
+    });
+
+    check('doesn’t bring back a conversation that was deleted', (tester) async {
+      await twoCards(tester);
+      await tester.tap(inQuestion('The Example', 'Yes'));
+      await settle(tester);
+      await state(tester).delete(kept());
+      await settle(tester);
+      talks.last
+        ..done('Requested.')
+        ..end('a2');
+      await settle(tester);
+      expect(ChatStore.all(ChatStore.owner), isEmpty);
+    });
+
+    check('is counted in the list of the conversations', (tester) async {
+      await twoCards(tester);
+      DashboardRoutes.CONVERSATIONS.go();
+      await settle(tester, const Duration(seconds: 1));
+      expect(says('2 cards wait for a tap'), findsOneWidget);
     });
   });
 
@@ -1434,8 +1637,8 @@ void main() {
 
       await write(tester, 'Yes please');
       await settle(tester, const Duration(seconds: 5));
-      expect(says('Requested “Sprite Fright” (2021).'), findsOneWidget);
-      await write(tester, 'yes');
+      expect(says('Requested “Sprite Fright” (2021).'), findsNothing);
+      await tester.tap(button('Yes'));
       await settle(tester, const Duration(seconds: 5));
       expect(says('Requested “Sprite Fright” (2021).'), findsOneWidget);
       expect(server.calls, isEmpty, reason: 'the demo went to the network');

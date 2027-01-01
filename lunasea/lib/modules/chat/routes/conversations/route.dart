@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import 'package:lunasea/core.dart';
@@ -141,9 +142,22 @@ class _State extends State<ConversationsRoute> {
   }
 
   Widget _block(Conversation one) {
+    final waiting = one.waiting(clock.now());
     return LunaBlock(
       title: one.title,
-      body: [TextSpan(text: one.changed.asAge())],
+      body: [
+        TextSpan(text: one.changed.asAge()),
+        if (waiting > 0)
+          TextSpan(
+            text: waiting == 1
+                ? '1 card waits for a tap'
+                : '$waiting cards wait for a tap',
+            style: const TextStyle(
+              color: LunaColours.accent,
+              fontWeight: LunaUI.FONT_WEIGHT_BOLD,
+            ),
+          ),
+      ],
       trailing: LunaIconButton(
         icon: Icons.delete_rounded,
         color: LunaColours.red,

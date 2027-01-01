@@ -70,6 +70,7 @@ class ChatAsks extends ChatEvent {
         text = json['text']?.toString() ?? '',
         lasts = Duration(seconds: int.tryParse('${json['expires_in']}') ?? 0),
         onlyButton = json['only_button'] == true,
+        again = json['again'] is Map ? Map.from(json['again']) : null,
         buttons = [
           for (final one in json['buttons'] as List? ?? const [])
             if (one is Map && one['yes'] is bool)
@@ -80,8 +81,13 @@ class ChatAsks extends ChatEvent {
   final String text;
   final Duration lasts;
 
-  /// It can't be undone: only the tap does it, never a word.
+  /// It can't be undone.
   final bool onlyButton;
+
+  /// What the server needs to make this card once more. Servers before 0.278.0
+  /// don't say it. There the next message ends a question, and a yes in words
+  /// counts.
+  final Map<String, dynamic>? again;
   final List<({String text, bool yes})> buttons;
 }
 

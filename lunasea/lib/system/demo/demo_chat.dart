@@ -76,17 +76,19 @@ class DemoChat implements HttpClientAdapter {
   Stream<Map<String, dynamic>> _say(Map<String, dynamic> said) async* {
     final id = 'demo-${++_count}';
     final tap = said['tap'];
+    final again = said['again'];
     yield* tap is Map
         ? _tapped(tap['question'], yes: tap['yes'] == true)
-        : _answer(id, said['message'].toString(), said['after']);
+        : again is Map
+            ? _again(id, again['args']['title'])
+            : _answer(id, said['message'].toString(), said['after']);
     yield {'event': 'end', 'answer': id, 'complete': true, 'cents': 0};
   }
 
   Stream<Map<String, dynamic>> _tapped(String code, {required bool yes}) async* {
     final question = _open.remove(code);
     if (question == null) {
-      yield* _words('This question is over, and this tap did nothing. Ask '
-          'again, and Tailarr asks you once more.');
+      yield {'event': 'problem', 'why': 'over', 'text': 'This card is too old.'};
     } else if (!yes) {
       yield* _words('All right, nothing was changed.');
     } else {
@@ -95,6 +97,36 @@ class DemoChat implements HttpClientAdapter {
       yield {'event': 'done', 'text': done};
       yield {'event': 'text', 'text': done};
     }
+  }
+
+  Stream<Map<String, dynamic>> _again(String id, String title) async* {
+    yield* _looking('Looking again');
+    final film = _films.firstWhere((one) => one.title == title);
+    yield* _asked.contains(film)
+        ? _words('${film.named} is requested already. It waits for Alex.')
+        : Stream.value(_card(id, film));
+  }
+
+  Map<String, dynamic> _card(String id, _Film film) {
+    final code = 'yes-$id-${film.poster}';
+    _open[code] = (answer: id, film: film);
+    return {
+      'event': 'question',
+      'id': code,
+      'text': 'Ready to request “${film.title}” (${film.year}). Alex has to '
+          'approve it. Shall I do it?',
+      'expires_in': 24 * 60 * 60,
+      'only_button': false,
+      'again': {
+        'tool': 'preview_request',
+        'args': {'title': film.title},
+        'names': <String, dynamic>{},
+      },
+      'buttons': [
+        {'text': 'Yes', 'yes': true},
+        {'text': 'No', 'yes': false},
+      ],
+    };
   }
 
   Stream<Map<String, dynamic>> _answer(
@@ -107,19 +139,12 @@ class DemoChat implements HttpClientAdapter {
       for (final one in _open.values)
         if (one.answer == after) one.film,
     ];
-    _open.clear();
-    if (open.isNotEmpty && RegExp(r'^(no|nope|never)\b').hasMatch(text)) {
-      yield* _words('All right, nothing was changed.');
-      return;
-    }
     if (open.isNotEmpty &&
         RegExp(r'^(yes|yeah|yep|sure|ok|okay|please|both|go ahead|do it)\b')
             .hasMatch(text)) {
-      yield* _looking('Doing it');
-      for (final film in open) {
-        yield {'event': 'done', 'text': _request(film)};
-      }
-      yield* _words('You get a message as soon as Alex has decided.');
+      yield* _words('Tap Yes on the card for '
+          '${open.map((film) => film.named).join(' and ')}. I only change '
+          'something when you tap.');
       return;
     }
 
@@ -160,20 +185,7 @@ class DemoChat implements HttpClientAdapter {
     yield* _words(words.join(' '));
     yield _cards(named);
     for (final film in missing) {
-      final code = 'yes-$id-${film.poster}';
-      _open[code] = (answer: id, film: film);
-      yield {
-        'event': 'question',
-        'id': code,
-        'text': 'Ready to request “${film.title}” (${film.year}). Alex has to '
-            'approve it. Shall I do it?',
-        'expires_in': 300,
-        'only_button': false,
-        'buttons': [
-          {'text': 'Yes', 'yes': true},
-          {'text': 'No', 'yes': false},
-        ],
-      };
+      yield _card(id, film);
     }
   }
 
