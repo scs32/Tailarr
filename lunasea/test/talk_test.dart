@@ -710,6 +710,32 @@ void main() {
       expect(talk(tester).phase, TalkPhase.open);
     });
 
+    check('and the next one waits until the old sound is off', (tester) async {
+      final ending = Sound.ending = Completer<void>();
+      await start(tester);
+      await tester.tap(find.byTooltip('Hang Up'));
+      await settle(tester);
+      await start(tester);
+      expect(Sound.order, ['starts']);
+      ending.complete();
+      await settle(tester);
+      expect(Sound.order.take(3), ['starts', 'off', 'starts']);
+      expect(talk(tester).phase, TalkPhase.open);
+    });
+
+    check('also when the old one was still starting', (tester) async {
+      final starting = Sound.starting = Completer<void>();
+      await start(tester);
+      await tester.tap(find.byTooltip('Hang Up'));
+      await settle(tester);
+      await start(tester);
+      starting.complete();
+      await settle(tester);
+      expect(Sound.order, ['starts', 'off', 'starts']);
+      expect(sounds.first.off, isTrue);
+      expect(sounds.last.off, isFalse);
+    });
+
     check('by a lost connection while nobody talked, and stays closed',
         (tester) async {
       await start(tester);

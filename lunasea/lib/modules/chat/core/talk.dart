@@ -61,6 +61,19 @@ class TalkState extends LunaModuleState implements ChatLine {
   /// somebody spoke. Otherwise a phone on a table opens one after the other.
   bool _mayReopen = false;
 
+  /// ⚠️ The phone has one sound for the whole app. An old one that is switched off
+  /// after the new one began takes it away from that one, without any error. So
+  /// switching on and off happens one after the other.
+  Future<void> _sound = Future.value();
+
+  Future<void> _inTurn(Future<void> Function() act) {
+    final done = _sound.then(
+      (_) => act().timeout(const Duration(seconds: 10)),
+    );
+    _sound = done.catchError((_) {});
+    return done;
+  }
+
   /// Counts up with every end, so what was still being opened is thrown away.
   int _life = 0;
 
@@ -126,12 +139,10 @@ class TalkState extends LunaModuleState implements ChatLine {
         }
         return true;
       }
-      if (life == _life) await audio.startPlayback();
-      if (life != _life) {
-        // Hung up meanwhile, perhaps before the speaker was open.
-        await audio.dispose();
-        return true;
-      }
+      await _inTurn(() async {
+        if (life == _life) await audio.startPlayback();
+      });
+      if (life != _life) return true;
       _voice = voice..before = _chat.before;
       await voice.open();
       if (life != _life) return true;
@@ -142,11 +153,10 @@ class TalkState extends LunaModuleState implements ChatLine {
       );
       _chat.lineOpened(this);
       _listening = voice.events.listen(_on);
-      await audio.captureInto(voice.hear);
-      if (life != _life) {
-        await audio.dispose();
-        return true;
-      }
+      await _inTurn(() async {
+        if (life == _life) await audio.captureInto(voice.hear);
+      });
+      if (life != _life) return true;
     } on LineRefused catch (no) {
       if (life == _life) _over(no.text, again: no.again);
       return true;
@@ -201,7 +211,8 @@ class TalkState extends LunaModuleState implements ChatLine {
     _playback = null;
     unawaited(_listening?.cancel());
     _listening = null;
-    unawaited(_audio?.dispose());
+    final audio = _audio;
+    if (audio != null) _inTurn(audio.dispose).ignore();
     _audio = null;
     unawaited(_voice?.close());
     _voice = null;
