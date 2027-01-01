@@ -122,7 +122,8 @@ class _State extends State<ConversationsRoute> {
                   icon: Icons.privacy_tip_outlined,
                   headerText: 'Who Reads This',
                   bodyText: 'Your conversations are kept only on this phone. '
-                      'What you write or say goes to OpenAI.',
+                      'What you write or say goes to the AI service that the owner '
+                      'of this server chose.',
                 ),
               ],
             ),

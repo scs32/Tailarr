@@ -147,7 +147,7 @@ void main() {
         return FoundVoice(lines.last);
       };
       await start(tester);
-      expect(says('What you say goes to OpenAI.'), findsOneWidget);
+      expect(says('What you say goes to the AI service'), findsOneWidget);
       expect(sounds.single.microphone, isNull);
     });
 

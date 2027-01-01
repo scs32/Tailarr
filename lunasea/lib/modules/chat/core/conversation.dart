@@ -11,6 +11,7 @@ class ChatQuestion {
     this.over = false,
     this.said,
     this.again,
+    this.about,
     this.changed = false,
     this.outcome,
     this.note,
@@ -23,6 +24,7 @@ class ChatQuestion {
         buttons: asks.buttons,
         onlyButton: asks.onlyButton,
         again: asks.again,
+        about: asks.about,
       );
 
   factory ChatQuestion.fromJson(Map json) => ChatQuestion(
@@ -37,6 +39,7 @@ class ChatQuestion {
         over: json['over'],
         said: json['said'],
         again: json['again'] is Map ? Map.from(json['again']) : null,
+        about: ChatCard.maybe(json['about']),
         changed: json['changed'] ?? false,
         outcome: json['outcome'],
         note: json['note'],
@@ -50,6 +53,9 @@ class ChatQuestion {
 
   /// What makes this card once more, see [ChatAsks.again].
   final Map<String, dynamic>? again;
+
+  /// The title that it is about.
+  final ChatCard? about;
 
   /// It works until [until], whatever else is said. A question of an older
   /// server ends with the next message.
@@ -105,12 +111,150 @@ class ChatQuestion {
         'only_button': onlyButton,
         'over': over,
         'said': said,
+        if (about != null) 'about': about!.toJson(),
         if (stays) ...{
           'again': again,
           'changed': changed,
           'outcome': outcome,
           'note': note,
         },
+      };
+}
+
+/// What came of a button on a card, on the line that it was on.
+class ChatMade {
+  ChatMade({
+    required this.button,
+    this.row,
+    this.sub,
+    this.doing,
+    this.text = '',
+    this.done = false,
+    this.tapped = false,
+  });
+
+  static ChatMade? fromJson(Object? json) => json is! Map
+      ? null
+      : ChatMade(
+          button: '${json['button']}',
+          row: json['row']?.toString(),
+          sub: json['sub']?.toString(),
+          text: '${json['text']}',
+          done: json['done'] == true,
+          tapped: json['tapped'] == true,
+        );
+
+  static const unclear =
+      'The connection broke off, so this may have gone through.';
+
+  /// The words on it.
+  final String button;
+
+  /// The title of its line and the words below, or null for the card itself.
+  final String? row;
+  final String? sub;
+
+  /// It may change something.
+  final bool tapped;
+
+  /// The server works on it right now: "Doing it". Never kept.
+  String? doing;
+  String text;
+
+  /// Something was really changed.
+  bool done;
+
+  Map<String, dynamic> toJson() => {
+        'button': button,
+        'row': row,
+        'sub': sub,
+        // ⚠️ When the app is closed in the middle of it, nobody knows.
+        'text': doing == null ? text : (tapped ? unclear : ''),
+        'done': done,
+        'tapped': tapped,
+      };
+}
+
+/// A card that shows something, and what was done with it.
+class ChatInfoCard {
+  ChatInfoCard(this.info, {this.checked});
+
+  static ChatInfoCard? fromJson(Object? json) {
+    final info = json is Map ? ChatInfo.fromJson(json['info']) : null;
+    if (info == null) return null;
+    final card = ChatInfoCard(info)..note = (json as Map)['note']?.toString();
+    final spent = json['spent'], made = json['made'];
+    if (spent is List) card.spent.addAll(spent.map((one) => '$one'));
+    if (made is List) card.made.addAll(made.map(ChatMade.fromJson).nonNulls);
+    return card;
+  }
+
+  ChatInfo info;
+
+  /// When the server last said that it's true. Null: not since the app is open.
+  DateTime? checked;
+
+  /// Why it can't be shown once more. Then it isn't asked for any more by itself.
+  String? note;
+
+  /// The person asked for it once more, and it's on its way.
+  bool refreshing = false;
+
+  final List<ChatMade> made = [];
+
+  /// The questions that were answered with a button here. ⚠️ Each is sent once.
+  final Set<String> spent = {};
+
+  /// What came of the buttons on [row], or on the card itself for null. What was
+  /// on a line that is gone is shown on the card.
+  Iterable<ChatMade> madeOn(ChatInfoRow? row) => made.where((one) {
+        final line = one.row;
+        return (line == null ? null : info.rowOf(line, one.sub)) == row;
+      });
+
+  /// A tap is on its way, on any line.
+  bool get isTapping => made.any((one) => one.tapped && one.doing != null);
+
+  bool isDoing(ChatInfoRow? row) =>
+      madeOn(row).any((one) => one.doing != null);
+
+  /// A tap on it would be the second one.
+  bool isSpent(ChatInfoButton button) => spent.contains(button.question);
+
+  /// What is on its way for [button]. It takes the place of what was there.
+  ChatMade begin(ChatInfoButton button, ChatInfoRow? row, String doing) {
+    final now = ChatMade(
+      button: button.text,
+      row: row?.title,
+      sub: row?.sub,
+      doing: doing,
+      tapped: button.tap != null,
+    );
+    final before = {...madeOn(row)};
+    made
+      ..removeWhere(before.contains)
+      ..add(now);
+    return now;
+  }
+
+  /// Its answer broke off, and the server has thrown its questions away.
+  void breakOff() => spent.addAll(info.questions);
+
+  /// For the server: what came of the taps.
+  Iterable<String> get told => [
+        for (final one in made)
+          if (one.tapped && one.doing == null && one.text.isNotEmpty)
+            'They tapped ${one.button}. ${one.text}',
+      ];
+
+  Map<String, dynamic> toJson() => {
+        'info': info.toJson(),
+        'note': note,
+        'made': [
+          for (final one in made)
+            if (one.tapped || one.doing == null) one.toJson(),
+        ],
+        'spent': [...spent],
       };
 }
 
@@ -163,6 +307,7 @@ class ChatTurn {
         risky = json['risky'] {
     text = json['text'];
     cards = [for (final one in json['cards']) ChatCard.fromJson(one)];
+    info = ChatInfoCard.fromJson(json['info']);
     questions = [
       for (final one in json['questions']) ChatQuestion.fromJson(one),
     ];
@@ -184,6 +329,9 @@ class ChatTurn {
   String text = '';
   String? looking;
   List<ChatCard> cards = [];
+
+  /// What the answer is about. With it the [cards] aren't shown.
+  ChatInfoCard? info;
   List<ChatQuestion> questions = [];
 
   /// What was really changed, each in Tailarr's own words.
@@ -223,6 +371,7 @@ class ChatTurn {
     state = how;
     looking = null;
     if (whole) return;
+    info?.breakOff();
     // Nobody can say yes to them any more: the server has thrown them away.
     for (final one in questions) {
       one.over = true;
@@ -259,6 +408,7 @@ class ChatTurn {
         'risky': risky,
         'text': text,
         'cards': [for (final one in cards) one.toJson()],
+        if (info != null) 'info': info!.toJson(),
         'questions': [for (final one in questions) one.toJson()],
         'changes': changes,
         'problem': problem,
@@ -350,6 +500,7 @@ class Conversation {
           turn.text,
           for (final one in turn.changes)
             if (!turn.text.contains(one)) one,
+          ...?turn.info?.told,
           for (final one in turn.questions) one.told,
         ]
             .where((text) => text.isNotEmpty)

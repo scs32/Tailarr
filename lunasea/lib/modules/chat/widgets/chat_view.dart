@@ -244,9 +244,11 @@ class _Empty extends StatelessWidget {
                 headerText: 'Who Reads This',
                 bodyText: DemoMode.active
                     ? 'The answers in this demo are made up. On your own '
-                        'server, what you write here goes to OpenAI, and your '
+                        'server, what you write here goes to the AI service that '
+                        'its owner chose, and your '
                         'conversations are kept only on this phone.'
-                    : 'What you write here goes to OpenAI, and your '
+                    : 'What you write here goes to the AI service that the '
+                        'owner of this server chose, and your '
                         'conversations are kept only on this phone.',
               ),
           ],

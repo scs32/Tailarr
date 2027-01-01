@@ -6,6 +6,7 @@ import 'package:lunasea/core.dart';
 import 'package:lunasea/extensions/string/string.dart';
 import 'package:lunasea/modules/chat/core/conversation.dart';
 import 'package:lunasea/modules/chat/core/state.dart';
+import 'package:lunasea/modules/chat/widgets/info.dart';
 import 'package:lunasea/modules/voice/routes/voice/route.dart';
 import 'package:lunasea/router/router.dart';
 
@@ -23,12 +24,15 @@ class ChatTurnView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (turn.you.isNotEmpty) ChatBubble(turn.you, mine: true),
-        for (final change in turn.changes) _Done(change),
+        for (final change in turn.changes) ChatDoneLine(change),
         if (turn.text.isNotEmpty && !_saidAlready)
           ChatBubble(turn.text.trimRight()),
         if (turn.running && (turn.text.isEmpty || turn.looking != null))
-          _Looking(turn.looking ?? ''),
-        if (turn.cards.isNotEmpty) ChatPosters(turn.cards),
+          ChatLookingLine(turn.looking ?? ''),
+        if (turn.info != null)
+          ChatInfoView(turn)
+        else if (turn.cards.isNotEmpty)
+          ChatPosters(turn.cards),
         for (final question in turn.questions)
           ChatQuestionView(question, asking: turn.running),
         if (_note != null) _Note(_note!),
@@ -113,16 +117,22 @@ class ChatBubble extends StatelessWidget {
 }
 
 /// Nothing to read yet, and what the server does meanwhile.
-class _Looking extends StatelessWidget {
-  const _Looking(this.text);
+class ChatLookingLine extends StatelessWidget {
+  const ChatLookingLine(this.text, {
+    super.key,
+    this.side = LunaUI.DEFAULT_MARGIN_SIZE * 2,
+  });
 
   final String text;
+
+  /// The room on both sides.
+  final double side;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LunaUI.DEFAULT_MARGIN_SIZE * 2,
+      padding: EdgeInsets.symmetric(
+        horizontal: side,
         vertical: 8.0,
       ),
       child: Row(
@@ -146,16 +156,22 @@ class _Looking extends StatelessWidget {
 
 /// Something was really changed. Tailarr says so itself, so it doesn't look like
 /// a part of the answer.
-class _Done extends StatelessWidget {
-  const _Done(this.text);
+class ChatDoneLine extends StatelessWidget {
+  const ChatDoneLine(this.text, {
+    super.key,
+    this.side = LunaUI.DEFAULT_MARGIN_SIZE * 2,
+  });
 
   final String text;
+
+  /// The room on both sides.
+  final double side;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LunaUI.DEFAULT_MARGIN_SIZE * 2,
+      padding: EdgeInsets.symmetric(
+        horizontal: side,
         vertical: 6.0,
       ),
       child: Row(
@@ -325,12 +341,26 @@ class ChatQuestionView extends StatelessWidget {
                 opacity: pale ? 0.4 : 1.0,
                 child: Padding(
                   padding: LunaUI.MARGIN_H_DEFAULT_V_HALF,
-                  child: Text(
-                    question.text,
-                    style: const TextStyle(
-                      color: LunaColours.white,
-                      fontSize: LunaUI.FONT_SIZE_H3,
-                    ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (question.about != null) ...[
+                        ChatPicture(
+                          poster: question.about!.poster,
+                          icon: question.about!.type,
+                        ),
+                        const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
+                      ],
+                      Expanded(
+                        child: Text(
+                          question.text,
+                          style: const TextStyle(
+                            color: LunaColours.white,
+                            fontSize: LunaUI.FONT_SIZE_H3,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -341,7 +371,7 @@ class ChatQuestionView extends StatelessWidget {
                       : 'This can’t be undone. Only the button does it.',
                 ),
               if (question.doing != null)
-                _Looking(question.doing!)
+                ChatLookingLine(question.doing!)
               else if (open)
                 LunaButtonContainer(
                   children: [
@@ -363,9 +393,9 @@ class ChatQuestionView extends StatelessWidget {
                   ],
                 )
               else if (refresh)
-                const _Refresh()
+                const ChatRefreshLine()
               else if (question.changed && question.outcome != null)
-                _Done(question.outcome!)
+                ChatDoneLine(question.outcome!)
               else
                 _small(
                   question.outcome?.isNotEmpty ?? false
@@ -393,14 +423,20 @@ class ChatQuestionView extends StatelessWidget {
 }
 
 /// Below a card that doesn't work any more.
-class _Refresh extends StatelessWidget {
-  const _Refresh();
+class ChatRefreshLine extends StatelessWidget {
+  const ChatRefreshLine({super.key, this.side = LunaUI.DEFAULT_MARGIN_SIZE});
+
+  /// The room on both sides.
+  final double side;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: LunaUI.MARGIN_H_DEFAULT_V_HALF,
-      child: Row(
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: side,
+        vertical: LunaUI.MARGIN_SIZE_HALF,
+      ),
+      child: const Row(
         children: [
           Icon(
             Icons.refresh_rounded,
@@ -408,12 +444,14 @@ class _Refresh extends StatelessWidget {
             size: LunaUI.FONT_SIZE_H3 + 6.0,
           ),
           SizedBox(width: LunaUI.MARGIN_SIZE_HALF),
-          Text(
-            'Tap to refresh',
-            style: TextStyle(
-              color: LunaColours.accent,
-              fontSize: LunaUI.FONT_SIZE_H3,
-              fontWeight: LunaUI.FONT_WEIGHT_BOLD,
+          Flexible(
+            child: Text(
+              'Tap to refresh',
+              style: TextStyle(
+                color: LunaColours.accent,
+                fontSize: LunaUI.FONT_SIZE_H3,
+                fontWeight: LunaUI.FONT_WEIGHT_BOLD,
+              ),
             ),
           ),
         ],

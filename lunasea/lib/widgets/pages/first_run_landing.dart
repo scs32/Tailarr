@@ -52,8 +52,8 @@ class _State extends State<FirstRunLandingRoute> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Control your media server privately over your tailnet. '
-                'Join a Tailarr Server with an invite, or explore a read-only '
+                'Control your media server privately over your Tailscale '
+                'network. Join a Tailarr Server with an invite, or explore a read-only '
                 'demo first.',
                 textAlign: TextAlign.center,
                 style: TextStyle(

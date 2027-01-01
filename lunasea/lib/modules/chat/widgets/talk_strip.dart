@@ -74,7 +74,8 @@ class TalkStrip extends StatelessWidget {
                   ? _Countdown(closesAt)
                   : opening
                   ? _text(
-                      'Opening the line… What you say goes to OpenAI.',
+                      'Opening the line… What you say goes to the AI service '
+                          'that the owner of this server chose.',
                       LunaColours.grey,
                     )
                   : talk.caption.isEmpty
