@@ -48,6 +48,7 @@ jobs:
       - name: Xcode and simulators
         run: |
           ls -d /Applications/Xcode*.app
+          sudo xcode-select -s /Applications/Xcode_27.3.app/Contents/Developer
           xcodebuild -version
           xcrun simctl list runtimes
 
