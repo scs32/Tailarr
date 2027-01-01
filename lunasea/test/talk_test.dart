@@ -3,7 +3,6 @@
 // meanwhile ends up where it belongs.
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,117 +20,13 @@ import 'package:lunasea/modules/voice/core/find_voice.dart';
 import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
-import 'package:lunasea/modules/voice/core/voice_audio_io.dart';
 import 'package:lunasea/modules/voice/core/voice_credentials.dart';
 import 'package:lunasea/modules/voice/routes/voice/route.dart';
 import 'package:lunasea/router/router.dart';
 import 'package:lunasea/router/routes/dashboard.dart';
 
+import 'support/stand_in_line.dart';
 import 'support/stand_in_server.dart';
-
-class Line implements LineVoice {
-  final _events = StreamController<VoiceEvent>();
-  final List<String> sent = [];
-  final List<Uint8List> heard = [];
-  Completer<void>? opening;
-  bool opened = false;
-  bool closed = false;
-
-  @override
-  Map<String, dynamic> before = const {};
-  @override
-  String get url => '';
-  @override
-  Duration get patience => Duration.zero;
-  @override
-  int get hears => 24000;
-  @override
-  int get speaks => 24000;
-  @override
-  Stream<VoiceEvent> get events => _events.stream;
-  @override
-  Future<void> open() async {
-    opened = true;
-    await opening?.future;
-  }
-
-  @override
-  void hear(Uint8List sound) => heard.add(sound);
-  @override
-  void write(String text, {String? after}) =>
-      sent.add('write $text${after == null ? '' : ' after $after'}');
-  @override
-  void tap(String question, {required bool yes}) =>
-      sent.add('tap $question $yes');
-  @override
-  Future<void> close() async => closed = true;
-
-  void say(VoiceEvent event) => _events.add(event);
-  void asked(String text) => say(VoiceAsked(text, spoken: true));
-  void arrived() => say(const VoiceAsked('', spoken: false));
-  void text(String text) => say(VoiceAnswer(ChatText(text)));
-  void end(String id, {bool whole = true}) =>
-      say(VoiceAnswer(ChatEnd(id, complete: whole)));
-  void asks(String id, {bool onlyButton = false}) => say(
-        VoiceAnswer(
-          ChatAsks.fromJson({
-            'id': id,
-            'text': 'Ready to request $id. Shall I?',
-            'expires_in': 300,
-            'only_button': onlyButton,
-            'buttons': [
-              {'text': 'Yes', 'yes': true},
-              {'text': 'No', 'yes': false},
-            ],
-          }),
-        ),
-      );
-}
-
-class Sound extends VoiceAudioIO {
-  Sound({super.hears, super.speaks});
-
-  static bool allowed = true;
-  static Completer<void>? asking;
-  static Completer<void>? starting;
-  static Completer<void>? ending;
-
-  /// What happened to the one sound of the phone, in this order.
-  static final List<String> order = [];
-  final List<Uint8List> played = [];
-  void Function(Uint8List)? microphone;
-  bool off = true;
-
-  @override
-  Future<bool> ensureMicPermission() async {
-    await asking?.future;
-    return allowed;
-  }
-
-  @override
-  Future<void> startPlayback() async {
-    order.add('starts');
-    await starting?.future;
-    off = false;
-  }
-
-  @override
-  Future<void> captureInto(void Function(Uint8List pcm16) onChunk) async =>
-      microphone = onChunk;
-  @override
-  void feedPlayback(Uint8List pcm24) => played.add(pcm24);
-  @override
-  Future<void> dispose() async {
-    off = true;
-    await ending?.future;
-    order.add('off');
-  }
-}
-
-/// [ms] milliseconds of a loud tone, or of silence.
-Uint8List tone(int ms, {bool loud = true}) => Uint8List.sublistView(
-      Int16List(24 * ms)..fillRange(0, 24 * ms, loud ? 9000 : 0),
-    );
 
 late StandInServer server;
 final lines = <Line>[];

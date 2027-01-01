@@ -11,15 +11,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
-import 'package:lunasea/database/box.dart';
-import 'package:lunasea/database/tables/lunasea.dart';
+import 'package:lunasea/api/chat/chat.dart';
+import 'package:lunasea/core.dart';
 import 'package:lunasea/main.dart';
+import 'package:lunasea/modules/chat/core/state.dart';
+import 'package:lunasea/modules/chat/core/talk.dart';
+import 'package:lunasea/modules/chat/widgets/chat_view.dart';
 import 'package:lunasea/modules/radarr/routes/radarr/route.dart';
+import 'package:lunasea/modules/voice/core/find_voice.dart';
+import 'package:lunasea/modules/voice/core/voice.dart';
 import 'package:lunasea/router/router.dart';
 import 'package:lunasea/router/routes/dashboard.dart';
 import 'package:lunasea/system/demo/demo.dart';
-import 'package:lunasea/system/state.dart';
-import 'package:lunasea/widgets/ui/theme.dart';
+
+import '../test/support/stand_in_line.dart';
 
 const _pictures = String.fromEnvironment('PICTURES');
 
@@ -123,6 +128,62 @@ void main() {
     await tester.tap(find.byIcon(Icons.history_rounded));
     await live(tester, const Duration(seconds: 1));
     await picture(tester, 'chat-5-conversations');
+  });
+
+  // The page and everything behind it are the app's own. Only the line to the
+  // server and the sound are made up, so nothing is heard and nothing is sent.
+  testWidgets('talking in the demo house', (tester) async {
+    await demo();
+    await tester.pumpWidget(const LunaBIOS());
+    LunaRouter.router.go(DashboardRoutes.HOME.path);
+    await live(tester, const Duration(seconds: 3));
+    final page = tester.element(find.byType(ChatView));
+    page.read<ChatState>().startNew();
+    final line = Line();
+    final talk = page.read<TalkState>()
+      ..find = (() async => FoundVoice(line))
+      ..sound = Sound.new;
+
+    await talk.start();
+    await picture(tester, 'talk-1-open');
+
+    line
+      ..say(const VoiceHeard('Can we get Charge?'))
+      ..asked('Can we get Charge?')
+      ..text('Charge (2022) isn’t here yet. I can ask for it.')
+      ..say(
+        VoiceAnswer(
+          ChatCards([
+            ChatCard.fromJson({
+              'title': 'Charge',
+              'year': 2022,
+              'media_type': 'movie',
+              'poster': DemoMode.poster('charge'),
+            }),
+          ]),
+        ),
+      )
+      ..asks('“Charge” (2022)')
+      ..end('a1')
+      ..say(const VoiceSays('Charge isn’t here yet. Shall I ask for it?'))
+      ..say(VoiceSound(tone(4000)));
+    await live(tester, const Duration(seconds: 1));
+    expect(find.text('Yes'), findsOneWidget);
+    await picture(tester, 'talk-2-answer');
+
+    line.say(const VoiceQuiet(Duration(seconds: 20)));
+    await live(tester, const Duration(seconds: 1));
+    await picture(tester, 'talk-3-quiet');
+
+    line.say(
+      const VoiceClosed(
+        'quiet',
+        text: 'Nobody was talking, so I closed the line.',
+      ),
+    );
+    await live(tester, const Duration(seconds: 1));
+    expect(find.text('Talk Again'), findsOneWidget);
+    await picture(tester, 'talk-4-closed');
   });
 
   testWidgets('Radarr catalogue renders demo fixtures', (tester) async {

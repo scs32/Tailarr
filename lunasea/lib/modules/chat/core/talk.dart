@@ -33,8 +33,8 @@ class TalkState extends LunaModuleState implements ChatLine {
   final ChatState _chat;
 
   /// Tests put their own in.
-  final Future<FoundVoice?> Function() find;
-  final VoiceAudioIO Function({int hears, int speaks}) sound;
+  Future<FoundVoice?> Function() find;
+  VoiceAudioIO Function({int hears, int speaks}) sound;
 
   TalkPhase _phase = TalkPhase.off;
   TalkPhase get phase => _phase;
