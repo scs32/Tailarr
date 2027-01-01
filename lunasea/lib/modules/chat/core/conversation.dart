@@ -116,7 +116,6 @@ class ChatTurn {
     problem = json['problem'];
     why = json['why'];
     state = ChatTurnState.values.byName(json['state']);
-    if (state == ChatTurnState.running) breakOff(ChatTurnState.broke);
   }
 
   final String you;
@@ -139,7 +138,26 @@ class ChatTurn {
   String? why;
   ChatTurnState state = ChatTurnState.running;
 
+  /// The questions that were open before this message. With it they are over.
+  List<ChatQuestion> ended = const [];
+
   bool get running => state == ChatTurnState.running;
+
+  /// The message didn't count, so what was open before it is open again.
+  void giveBack() {
+    for (final one in ended) {
+      one.over = false;
+    }
+  }
+
+  /// The server said that it did nothing with this message. After "slow" and
+  /// "fault" nobody knows that, and a no ends the questions all the same.
+  bool get cameToNothing =>
+      changes.isEmpty &&
+      const {'money', 'busy', 'count', 'provider', 'away'}.contains(why) &&
+      !RegExp(r'^\W*(no|nope|nah|never|don.?t|stop|cancel|forget)\b',
+              caseSensitive: false)
+          .hasMatch(you);
 
   /// The last line came.
   void end({required bool whole}) => _close(ChatTurnState.done, whole: whole);
@@ -210,11 +228,19 @@ class Conversation {
         ..after = json['after']
         ..turns.addAll([
           for (final one in json['turns']) ChatTurn.fromJson(one),
-        ]);
+        ])
+        .._closeWhatRan();
 
   /// How much of it the server reads. More isn't sent.
   static const saidMost = 40;
   static const saidLetters = 24000;
+
+  /// The app was closed in the middle of an answer.
+  void _closeWhatRan() {
+    for (final turn in turns.where((one) => one.running)) {
+      breakOff(turn, ChatTurnState.broke);
+    }
+  }
 
   final String id;
 
@@ -222,9 +248,16 @@ class Conversation {
   final String owner;
   DateTime changed;
 
-  /// The id in the last line of the last answer that came to its end.
+  /// The id of the answer whose questions are open. A yes in words is for them.
   String? after;
   final List<ChatTurn> turns = [];
+
+  /// [turn] is over before its last line. Nobody knows what came of it, and the
+  /// questions before it are shown as over. So a yes must not reach them either.
+  void breakOff(ChatTurn turn, ChatTurnState how) {
+    turn.breakOff(how);
+    if (turn.tapped == null) after = null;
+  }
 
   /// Its first words.
   String get title =>
@@ -249,7 +282,12 @@ class Conversation {
       add('you', turn.yes == null ? turn.you : (turn.yes! ? 'Yes' : 'No'));
       add(
         'tailarr',
-        [turn.text, for (final one in turn.questions) one.text]
+        [
+          turn.text,
+          for (final one in turn.changes)
+            if (!turn.text.contains(one)) one,
+          for (final one in turn.questions) one.text,
+        ]
             .where((text) => text.isNotEmpty)
             .join('\n\n'),
       );

@@ -416,6 +416,131 @@ void main() {
     });
   });
 
+  group('What the card says is what a yes does', () {
+    Map<String, dynamic> sent() => talks.last.body;
+
+    void problem(String why) => talks.last
+      ..line({'event': 'problem', 'why': why, 'text': 'The buttons work.'})
+      ..end('no-$why', complete: false);
+
+    for (final why in ['money', 'busy', 'count', 'provider', 'away']) {
+      check('“$why”: the buttons come back, and work', (tester) async {
+        await twoQuestions(tester);
+        await write(tester, 'Yes');
+        problem(why);
+        await settle(tester);
+        expect(button('Yes'), findsNWidgets(2));
+        await tester.tap(inQuestion('“The Other”', 'Yes'));
+        await settle(tester);
+        expect(sent(), {
+          'tap': {'question': 'yes-2', 'yes': true},
+        });
+      });
+    }
+
+    for (final (what, happens) in [
+      ('something was done', () {
+        talks.last.done('Requested “The Example”.');
+        problem('away');
+      }),
+      ('it may still go through', () => problem('slow')),
+      ('nobody knows what happened', () => problem('fault')),
+    ]) {
+      check('they stay away when $what', (tester) async {
+        await twoQuestions(tester);
+        await write(tester, 'Yes');
+        happens();
+        await settle(tester);
+        expect(button('Yes'), findsNothing);
+        await write(tester, 'Yes');
+        expect(sent(), isNot(contains('after')));
+      });
+    }
+
+    check('they stay away after a no', (tester) async {
+      await twoQuestions(tester);
+      await write(tester, 'No, thanks');
+      problem('busy');
+      await settle(tester);
+      expect(button('Yes'), findsNothing);
+      await write(tester, 'Yes');
+      expect(sent(), isNot(contains('after')));
+    });
+
+    check('“Yes” once more after “busy” is for the same questions',
+        (tester) async {
+      await twoQuestions(tester);
+      await write(tester, 'Yes');
+      problem('busy');
+      await settle(tester);
+      await tester.tap(button('Try Again'));
+      await settle(tester);
+      expect(sent(), containsPair('message', 'Yes'));
+      expect(sent(), containsPair('after', 'a1'));
+    });
+
+    check('“Yes” after a tap is for the other question', (tester) async {
+      await twoQuestions(tester);
+      await tester.tap(inQuestion('“The Example”', 'Yes'));
+      await settle(tester);
+      talks.last
+        ..done('Requested “The Example”.')
+        ..end('a2');
+      await settle(tester);
+      expect(button('Yes'), findsOneWidget);
+      await write(tester, 'Yes');
+      expect(sent(), containsPair('after', 'a1'));
+    });
+
+    for (final (what, happens) in [
+      (
+        'was stopped',
+        (WidgetTester tester) => tester.tap(find.byTooltip('Stop')),
+      ),
+      ('broke off', (WidgetTester tester) async => talks.last.breakOff()),
+    ]) {
+      check('after an answer that $what, “Yes” is for none', (tester) async {
+        await twoQuestions(tester);
+        await write(tester, 'What is The Example about?');
+        await happens(tester);
+        await settle(tester);
+        expect(button('Yes'), findsNothing);
+        await write(tester, 'Yes');
+        expect(sent(), isNot(contains('after')));
+      });
+    }
+
+    check('also when the app was closed in the middle', (tester) async {
+      await twoQuestions(tester);
+      await write(tester, 'What is The Example about?');
+      final kept = ChatStore.all(ChatStore.owner).single;
+      expect(kept.openQuestions(DateTime.now()), isEmpty);
+      expect(kept.after, isNull);
+    });
+
+    check('a stopped “Yes” says that it may have gone through',
+        (tester) async {
+      await twoQuestions(tester);
+      await write(tester, 'Yes');
+      await tester.tap(find.byTooltip('Stop'));
+      await settle(tester);
+      expect(says('it may have gone through'), findsOneWidget);
+      expect(button('Ask If It Went Through'), findsOneWidget);
+      expect(button('Try Again'), findsNothing);
+    });
+
+    check('a stopped tap leaves the other question open', (tester) async {
+      await twoQuestions(tester);
+      await tester.tap(inQuestion('“The Example”', 'Yes'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Stop'));
+      await settle(tester);
+      expect(button('Yes'), findsOneWidget);
+      await write(tester, 'Yes');
+      expect(sent(), containsPair('after', 'a1'));
+    });
+  });
+
   group('A change', () {
     Finder mark() => find.byIcon(Icons.check_circle_rounded);
 
@@ -435,6 +560,20 @@ void main() {
       expect(mark(), findsOneWidget);
       expect(says('Requested “Sprite Fright” (2021).'), findsOneWidget);
       expect(says('There you go.'), findsOneWidget);
+    });
+
+    check('is in the history, whatever the model said', (tester) async {
+      await write(tester, 'Yes');
+      talks.last
+        ..text('Sorry, that didn’t work.')
+        ..done('Requested “Charge” (2022).')
+        ..end('a1');
+      await settle(tester);
+      await write(tester, 'Thanks');
+      expect(
+        talks.last.body['said'].last['text'],
+        'Sorry, that didn’t work.\n\nRequested “Charge” (2022).',
+      );
     });
 
     check('comes once for each, and stays', (tester) async {
@@ -510,8 +649,9 @@ void main() {
       await tester.tap(button('Try Again'));
       await settle(tester);
       expect(talks, hasLength(3));
-      expect(talks.last.body, talks[1].body);
-      expect(talks.last.body['after'], 'a1');
+      // The same, but it can't be a yes to anything from before.
+      expect(talks[1].body['after'], 'a1');
+      expect(talks.last.body, {...talks[1].body}..remove('after'));
       expect(says('Is The Example here?'), findsOneWidget);
       expect(says('broke off'), findsNothing);
       talks.last.end('a2');

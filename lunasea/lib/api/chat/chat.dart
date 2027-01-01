@@ -103,7 +103,8 @@ class ChatProblem extends ChatEvent {
 class ChatEnd extends ChatEvent {
   const ChatEnd(this.answer, {required this.complete});
 
-  /// The next message brings it back as `after`. Only then a yes counts.
+  /// What the next message brings back as `after`, when this was the whole answer
+  /// to a message. Only then a yes counts.
   final String answer;
   final bool complete;
 }
@@ -192,7 +193,7 @@ class ChatClient {
     return ChatClient(dio);
   }
 
-  /// A line comes at least every 10 seconds. After this much time without one
+  /// A line comes every few seconds. After this much time without one
   /// the connection is gone.
   static const silence = Duration(seconds: 35);
 
