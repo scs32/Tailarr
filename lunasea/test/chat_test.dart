@@ -1145,6 +1145,61 @@ void main() {
     );
   });
 
+  group('“Simple phone app”', () {
+    Future<void> switchOn(WidgetTester tester) async {
+      final profile = LunaProfile.current
+        ..serverOwned = true
+        ..uiBasic = true;
+      await tester.runAsync(profile.save);
+      await settle(tester);
+    }
+
+    check('shows only the conversation, and the way out', (tester) async {
+      expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
+      await switchOn(tester);
+      expect(find.byIcon(Icons.menu_rounded), findsNothing);
+      // Nor by pulling it in from the side.
+      await tester.dragFrom(const Offset(2, 300), const Offset(400, 0));
+      await settle(tester, const Duration(seconds: 1));
+      expect(find.byType(LunaDrawer), findsNothing);
+
+      await write(tester, 'Hello');
+      talks.last
+        ..text('Good evening.')
+        ..end('a1');
+      await settle(tester);
+      expect(says('Good evening.'), findsOneWidget);
+      expect(find.byIcon(Icons.history_rounded), findsOneWidget);
+
+      await tester.tap(find.byTooltip('More'));
+      await settle(tester, const Duration(seconds: 1));
+      await tester.tap(find.text('Leave Server'));
+      await settle(tester, const Duration(seconds: 1));
+      expect(find.text('Leave'), findsOneWidget);
+      // Nothing happens without that.
+      LunaRouter.router.pop();
+      await settle(tester, const Duration(seconds: 1));
+      expect(LunaProfile.current.serverOwned, isTrue);
+    });
+
+    check('locks nobody in whose profile isn’t the server’s', (tester) async {
+      final profile = LunaProfile.current
+        ..serverOwned = false
+        ..uiBasic = true;
+      await tester.runAsync(profile.save);
+      await settle(tester);
+      expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
+    });
+
+    check('leaves everything as it is without a conversation', (tester) async {
+      server.answer = (_) => Answer.json({'ok': false}, 404);
+      await tester.runAsync(state(tester).look);
+      await switchOn(tester);
+      expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
+      expect(find.byTooltip('More'), findsNothing);
+    });
+  });
+
   group('In the demo house', () {
     setUp(() async {
       await LunaBox.profiles.update(DemoMode.profileName, DemoMode.build());

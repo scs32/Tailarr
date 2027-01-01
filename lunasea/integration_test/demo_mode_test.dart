@@ -130,6 +130,24 @@ void main() {
     await picture(tester, 'chat-5-conversations');
   });
 
+  testWidgets('the simple look in the demo house', (tester) async {
+    await demo();
+    // The server says both together with its services.
+    final profile = LunaProfile.current
+      ..serverOwned = true
+      ..uiBasic = true;
+    await profile.save();
+    await tester.pumpWidget(const LunaBIOS());
+    LunaRouter.router.go(DashboardRoutes.HOME.path);
+    await live(tester, const Duration(seconds: 3));
+    expect(find.byIcon(Icons.menu_rounded), findsNothing);
+    await picture(tester, 'simple-1-start');
+    await tester.tap(find.byTooltip('More'));
+    await live(tester, const Duration(seconds: 1));
+    expect(find.text('Leave Server'), findsOneWidget);
+    await picture(tester, 'simple-2-leave');
+  });
+
   // The page and everything behind it are the app's own. Only the line to the
   // server and the sound are made up, so nothing is heard and nothing is sent.
   testWidgets('talking in the demo house', (tester) async {
