@@ -15,8 +15,8 @@ class SearchIndexerRoute extends StatefulWidget {
 class _State extends State<SearchIndexerRoute> with LunaScrollControllerMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _refreshKey = GlobalKey<RefreshIndicatorState>();
-  final PagingController<int, NewznabResultData> _pagingController =
-      PagingController(firstPageKey: 0);
+  final LunaPagingController<NewznabResultData> _pagingController =
+      LunaPagingController(firstPageKey: 0);
   bool _firstSearched = false;
 
   @override

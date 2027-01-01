@@ -1,0 +1,69 @@
+# Build the app for the iPhone simulator, start it, and look whether it lives.
+#
+# The unit tests never start the app on an iPhone. An app without the scene life
+# cycle builds with Xcode 27 and closes at once, and a channel in ios/Runner that
+# is made too early is missing without any error. Both only show here.
+#
+# No secrets, nothing signed, nothing sent to Apple. On a Mac of one's own:
+# lunasea/tool/first_build.sh, which is what this job runs.
+name: iOS start
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'lunasea/ios/**'
+      - 'lunasea/pubspec.yaml'
+      - 'lunasea/pubspec.lock'
+      - 'lunasea/tool/first_build.sh'
+      - 'lunasea/integration_test/demo_mode_test.dart'
+      - '.github/workflows/ios-start.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    name: Start in a simulator
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Flutter's version
+        id: flutter
+        run: |
+          echo "version=$(sed -n 's/^  FLUTTER_VERSION: *//p' .github/workflows/ci.yml)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          cache: true
+
+      - name: Xcode and simulators
+        run: |
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Packages
+        working-directory: lunasea
+        run: flutter pub get
+
+      - name: Build, start, look
+        run: FLUTTER="$(command -v flutter)" lunasea/tool/first_build.sh
+
+      - name: Pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-start
+          path: |
+            lunasea/build/first_build/*
+            !lunasea/build/first_build/Runner.app
+          if-no-files-found: warn

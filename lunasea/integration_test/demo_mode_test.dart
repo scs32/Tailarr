@@ -2,7 +2,10 @@
 // backend. Proves the DemoAdapter + assets/demo/* drive the real module UI.
 // Visual harness (screenshot the sim while it holds):
 //   flutter test integration_test/demo_mode_test.dart -d <sim-udid>
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -17,6 +20,21 @@ import 'package:lunasea/widgets/ui/theme.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  // The app's own code in ios/Runner. A channel that is made too early is
+  // missing without any error, and then there are no push messages.
+  testWidgets('the app on the iPhone answers', (tester) async {
+    const own = 'com.stephenspeicher.tailarr';
+    expect(
+      await const MethodChannel('$own/push').invokeMethod('getPushEnvironment'),
+      isIn(['development', 'production']),
+    );
+    expect(
+      await const MethodChannel('$own/voice_audio')
+          .invokeMethod('probeSession'),
+      containsPair('sampleRate', isA<double>()),
+    );
+  }, skip: !Platform.isIOS);
 
   testWidgets('Radarr catalogue renders demo fixtures', (tester) async {
     await bootstrap();

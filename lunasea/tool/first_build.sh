@@ -1,0 +1,133 @@
+#!/bin/bash
+# Build the app for an iPhone simulator, start it, and look whether it lives.
+#
+#   lunasea/tool/first_build.sh
+#
+# It ends with the app open in a simulator, and with pictures, the simulator's
+# log and the crash reports in lunasea/build/first_build. It asks for no password,
+# signs nothing and sends nothing to Apple. Apart from the pods it downloads
+# nothing: what is missing on this Mac it names, with the command that helps.
+#
+# CI runs the same script (.github/workflows/ios-start.yml).
+#   FLUTTER  another Flutter than ~/sdk/flutter-<the version in ci.yml>
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+APP=com.stephenspeicher.tailarr
+OUT=$PWD/build/first_build
+VERSION=$(sed -n 's/^  FLUTTER_VERSION: *//p' ../.github/workflows/ci.yml)
+FLUTTER=${FLUTTER:-$HOME/sdk/flutter-$VERSION/bin/flutter}
+
+say() { printf '\n== %s\n' "$*"; }
+stop() { printf '\nIt stops here: %s\n' "$*" >&2; exit 1; }
+
+# ── What this Mac needs ──────────────────────────────────────────────────────
+missing=0
+need() { missing=1; printf '\nMissing: %s\n    %s\n' "$1" "$2"; }
+
+[ -x "$FLUTTER" ] || need "Flutter $VERSION" "It belongs in $FLUTTER (https://docs.flutter.dev/install/archive)."
+command -v pod >/dev/null || need "CocoaPods" "brew install cocoapods"
+
+xcode=$(xcode-select -p 2>/dev/null)
+if [[ $xcode != *.app/Contents/Developer ]]; then
+  if app=$(ls -d /Applications/Xcode*.app 2>/dev/null | tail -1) && [ -n "$app" ]; then
+    need "Xcode is there, but this Mac doesn't use it yet" "sudo xcode-select -s '$app/Contents/Developer'"
+  else
+    need "Xcode" "App Store, \"Xcode\", Get. Or in the Terminal: mas install 497799835"
+  fi
+else
+  # Without the licence xcodebuild says nothing else, so that comes first.
+  if ! xcodebuild -license check >/dev/null 2>&1; then
+    need "Nobody has accepted Xcode's licence" "sudo xcodebuild -license accept"
+  elif ! xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1; then
+    need "Xcode's own parts aren't installed yet" "sudo xcodebuild -runFirstLaunch"
+  fi
+  phone=$(xcrun simctl list devices available --json 2>/dev/null | /usr/bin/python3 -c '
+import json, re, sys
+found = []
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    ios = re.search(r"iOS-([0-9-]+)$", runtime)
+    for one in devices if ios else []:
+        if one["name"].startswith("iPhone"):
+            found.append(([int(n) for n in ios[1].split("-")], one["name"] == "iPhone 17", one["udid"]))
+print(max(found)[2] if found else "")' 2>/dev/null)
+  [ -n "$phone" ] || need "An iPhone simulator" "xcodebuild -downloadPlatform iOS   (several gigabytes)"
+fi
+[ $missing = 0 ] || stop "do what is named above, then start this again."
+
+say "$(xcodebuild -version | tr '\n' ' ')- $("$FLUTTER" --version | head -1)"
+
+# ── Build ────────────────────────────────────────────────────────────────────
+export PATH="$(dirname "$FLUTTER"):$PATH"
+mkdir -p "$OUT"
+find "$OUT" -mindepth 1 -xdev -delete
+
+say "Packages and generated code"
+flutter pub get --offline >"$OUT/packages.txt" 2>&1 ||
+  stop "a package isn't on this Mac yet. Once: cd $PWD && $FLUTTER pub get"
+dart run environment_config:generate >"$OUT/generate.txt" 2>&1 &&
+  dart run build_runner build >>"$OUT/generate.txt" 2>&1 &&
+  dart scripts/generate_localization.dart >>"$OUT/generate.txt" 2>&1 ||
+  stop "the code couldn't be generated, see $OUT/generate.txt"
+
+say "Pods"
+(cd ios && pod install) >"$OUT/pods.txt" 2>&1 || { tail -30 "$OUT/pods.txt"; stop "pod install failed, see $OUT/pods.txt"; }
+
+say "The app (the first time takes several minutes)"
+flutter build ios --simulator --debug >"$OUT/build.txt" 2>&1 || { tail -60 "$OUT/build.txt"; stop "the build failed, see $OUT/build.txt"; }
+cp -R build/ios/iphonesimulator/Runner.app "$OUT/Runner.app"
+
+# ── Start ────────────────────────────────────────────────────────────────────
+picture() { xcrun simctl io "$phone" screenshot "$OUT/$1.png" >/dev/null 2>&1 && echo "picture: $OUT/$1.png"; }
+
+keep_log() {
+  xcrun simctl spawn "$phone" log show --last 10m --style compact \
+    --predicate 'process == "Runner" OR eventMessage CONTAINS "'$APP'"' >"$OUT/simulator.log" 2>&1
+  find "$HOME/Library/Logs/DiagnosticReports" -name 'Runner*' -newer "$OUT/packages.txt" -exec cp {} "$OUT" \; 2>/dev/null
+}
+
+# start NAME [ADDRESS]: start the app, and look again after 20 seconds.
+start() {
+  local pid
+  if [ -n "${2:-}" ]; then
+    xcrun simctl terminate "$phone" $APP 2>/dev/null
+    xcrun simctl openurl "$phone" "$2" || stop "the simulator couldn't open $2"
+    sleep 5
+    pid=$(pgrep -f "$phone.*/Runner.app/Runner" | head -1)
+  else
+    pid=$(xcrun simctl launch --terminate-running-process "$phone" $APP | sed -n "s/^$APP: //p")
+  fi
+  sleep 20
+  picture "$1"
+  if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+    keep_log
+    tail -40 "$OUT/simulator.log"
+    stop "the app closed by itself ($1). Log and crash report: $OUT"
+  fi
+  echo "alive after 20 seconds: $1 (process $pid)"
+}
+
+say "Start it"
+xcrun simctl bootstatus "$phone" -b >"$OUT/simulator.txt" 2>&1 || stop "the simulator didn't start, see $OUT/simulator.txt"
+xcrun simctl install "$phone" "$OUT/Runner.app" || stop "the app couldn't be installed"
+start opened
+
+say "The demo house, and the app's own code for the iPhone"
+flutter test integration_test/demo_mode_test.dart -d "$phone" --dart-define=CI=true >"$OUT/demo.txt" 2>&1 &
+demo=$!
+for ((i = 0; i < 900; i += 2)); do
+  kill -0 $demo 2>/dev/null || break
+  if grep -q DEMO_RADARR_READY "$OUT/demo.txt"; then sleep 3; picture demo; break; fi
+  sleep 2
+done
+if ((i >= 900)); then kill $demo; fi
+wait $demo || { keep_log; grep -vE '^[0-9:]+ \+' "$OUT/demo.txt" | tail -60; stop "the demo house didn't come up, see $OUT/demo.txt"; }
+[ -f "$OUT/demo.png" ] || stop "the demo house left no picture, see $OUT/demo.txt"
+
+# The test takes the app away again.
+xcrun simctl install "$phone" "$OUT/Runner.app" || stop "the app couldn't be installed again"
+start again
+keep_log
+[ -n "${CI:-}" ] || open -a Simulator
+
+say "It works: the app is open in the simulator. Pictures and log: $OUT"

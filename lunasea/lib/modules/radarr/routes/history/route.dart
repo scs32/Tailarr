@@ -16,8 +16,8 @@ class _State extends State<HistoryRoute> with LunaScrollControllerMixin {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final GlobalKey<RefreshIndicatorState> _refreshKey =
       GlobalKey<RefreshIndicatorState>();
-  final PagingController<int, RadarrHistoryRecord> _pagingController =
-      PagingController(firstPageKey: 1);
+  final LunaPagingController<RadarrHistoryRecord> _pagingController =
+      LunaPagingController(firstPageKey: 1);
 
   @override
   void dispose() {
