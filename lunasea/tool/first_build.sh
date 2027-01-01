@@ -114,7 +114,8 @@ for ((i = 0; i < 900; i += 2)); do
   if grep -q DEMO_RADARR_READY "$OUT/demo.txt"; then
     sleep 3
     picture demo
-    kill -0 $demo 2>/dev/null || stop "the demo house was gone before its picture was taken"
+    xcrun simctl spawn "$phone" launchctl list | grep -q "UIKitApplication:$APP" ||
+      stop "the demo house was gone before its picture was taken"
     break
   fi
   sleep 2
