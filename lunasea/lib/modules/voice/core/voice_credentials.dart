@@ -129,10 +129,15 @@ class VoiceCredentialBroker {
   /// minting a fresh MCP bearer, so a reconnect within the app session doesn't
   /// churn the person's 30-day token cap. [suffixLookup] overrides the tailnet
   /// MagicDNS-suffix source (tests inject it; production reads the live status).
+  ///
+  /// [onlyLine] stops before the MCP bearer, when the server has no line.
+  /// ⚠️ The server keeps 25 of them for each person and drops the oldest, so one
+  /// that nobody uses can disconnect that person's other AI apps.
   static Future<VoiceCredentialResult> resolve({
     NtfyGatewayClient? client,
     String? cachedMcpToken,
     Future<String?> Function()? suffixLookup,
+    bool onlyLine = false,
   }) async {
     final gw = client ?? await gatewayClient();
 
@@ -169,6 +174,8 @@ class VoiceCredentialBroker {
             : 'Couldn\'t start voice AI. Try again shortly.',
       );
     }
+
+    if (onlyLine) return const VoiceCredentialResult._();
 
     // 2. MCP bearer — reuse the cached one, else mint a fresh person-bound token.
     String mcpToken = cachedMcpToken ?? '';

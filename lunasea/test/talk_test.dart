@@ -18,7 +18,6 @@ import 'package:lunasea/modules/chat/core/store.dart';
 import 'package:lunasea/modules/chat/core/talk.dart';
 import 'package:lunasea/modules/chat/widgets/chat_view.dart';
 import 'package:lunasea/modules/voice/core/find_voice.dart';
-import 'package:lunasea/modules/voice/core/gemini_voice.dart';
 import 'package:lunasea/modules/voice/core/line_voice.dart';
 import 'package:lunasea/modules/voice/core/state.dart';
 import 'package:lunasea/modules/voice/core/voice.dart';
@@ -137,7 +136,7 @@ late StandInServer server;
 final lines = <Line>[];
 final sounds = <Sound>[];
 final screen = <Object?>[];
-late FutureOr<FoundVoice> Function() theVoice;
+late FutureOr<FoundVoice?> Function() theVoice;
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -736,9 +735,7 @@ void main() {
 
     check('on a server with the voice of before: that has its own page',
         (tester) async {
-      theVoice = () => FoundVoice(
-            GeminiVoice(apiKey: '', ephemeralToken: 'x', mcpUrl: '', mcpToken: ''),
-          );
+      theVoice = () => null;
       await start(tester);
       expect(find.byType(VoiceRoute), findsOneWidget);
       expect(sounds, isEmpty);
@@ -751,7 +748,7 @@ void main() {
             {'ok': true, 'voice': 'line', 'path': '/self/ai/voice'},
           );
       server.calls.clear();
-      final found = await tester.runAsync(findVoice);
+      final found = await tester.runAsync(findLine);
       expect(server.calls.single.path, '/self/ai/session');
       expect(server.calls.single.body, {
         'voices': ['line'],
@@ -759,6 +756,27 @@ void main() {
       final voice = found!.voice! as LineVoice;
       expect(voice.url, endsWith('/self/ai/voice'));
       expect(voice.url, startsWith('ws://'));
+    });
+
+    check('the one of before: no key is made that nobody uses',
+        (tester) async {
+      server.answer = (call) => Answer.json({
+            'ok': true,
+            'auth': {'type': 'ephemeral_token', 'value': 'short-lived'},
+            'model': 'made-up',
+            'mcp_url': 'http://tools.example.ts.net/mcp',
+          });
+      server.calls.clear();
+      expect(await tester.runAsync(findLine), isNull);
+      expect([for (final one in server.calls) one.path], ['/self/ai/session']);
+    });
+
+    check('none, and the reason', (tester) async {
+      server.answer = (call) =>
+          Answer.json({'ok': false, 'error': 'Something else.'}, 200);
+      final found = await tester.runAsync(findLine);
+      expect(found!.voice, isNull);
+      expect(found.message, 'Something else.');
     });
 
     check('today’s assistant moves over to the conversation', (tester) async {

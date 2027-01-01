@@ -26,14 +26,14 @@ enum TalkPhase { off, opening, open }
 class TalkState extends LunaModuleState implements ChatLine {
   TalkState(
     this._chat, {
-    this.find = findVoice,
+    this.find = findLine,
     this.sound = VoiceAudioIO.new,
   });
 
   final ChatState _chat;
 
   /// Tests put their own in.
-  final Future<FoundVoice> Function() find;
+  final Future<FoundVoice?> Function() find;
   final VoiceAudioIO Function({int hears, int speaks}) sound;
 
   TalkPhase _phase = TalkPhase.off;
@@ -94,8 +94,13 @@ class TalkState extends LunaModuleState implements ChatLine {
 
     final found = await find();
     if (life != _life) return true;
+    if (found == null) {
+      _close();
+      notifyListeners();
+      return false;
+    }
     final voice = found.voice;
-    if (voice == null) {
+    if (voice is! LineVoice) {
       _over(
         found.message,
         again: found.reason == VoiceUnavailableReason.unreachable ||
@@ -103,12 +108,6 @@ class TalkState extends LunaModuleState implements ChatLine {
       );
       return true;
     }
-    if (voice is! LineVoice) {
-      _close();
-      notifyListeners();
-      return false;
-    }
-
     final audio = _audio = sound(hears: voice.hears, speaks: voice.speaks);
     try {
       // Before the line: while the phone asks, nothing should cost money.
