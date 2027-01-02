@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,7 +87,21 @@ void main() {
   testWidgets('nothing is fetched for a list that was closed', (tester) async {
     final flaky = await show(tester, 9);
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(minutes: 1));
+    // The test fails by itself when something still waits here.
     expect(flaky.asked, 1);
+  });
+
+  testWidgets('a list that is drawn often asks no more often', (tester) async {
+    final flaky = await show(tester, 1);
+    for (var n = 0; n < 3; n++) {
+      await tester.pumpWidget(MaterialApp(
+        home: LunaPicture(image: flaky, width: 20, height: 30.0 + n),
+      ));
+    }
+    await tester.pump(LunaPicture.waits.first);
+    await tester.pumpAndSettle();
+    expect((flaky.asked, there(tester)), (2, true));
+    await tester.pump(const Duration(minutes: 1));
+    expect(flaky.asked, 2);
   });
 }
