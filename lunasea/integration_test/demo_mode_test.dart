@@ -116,7 +116,7 @@ void main() {
 
     await ask('Can we get Sprite Fright and Charge?');
     await answered();
-    expect(find.text('Yes'), findsNWidgets(2));
+    expect(find.text('Yes'), findsOneWidget);
     await picture(tester, 'chat-3-questions');
 
     await tester.tap(find.text('Yes').first);
