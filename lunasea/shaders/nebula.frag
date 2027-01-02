@@ -13,7 +13,8 @@
 // a square.
 //
 // Set by their place, in this order: 0-1 uSize, 2 uTime, 3 uPhase, 4 uLevel,
-// 5 uRadius, 6-9 uShock (how far the fronts are), 10-13 uPunch (how strong).
+// 5 uRadius, 6-9 uShock (how far the fronts are), 10-13 uPunch (how strong),
+// 14 uBorn (0: no star yet, only cold gas), 15 uSpin (how often the light went around).
 precision highp float;
 
 uniform vec2 uSize;
@@ -23,6 +24,8 @@ uniform float uLevel;
 uniform float uRadius;
 uniform vec4 uShock;
 uniform vec4 uPunch;
+uniform float uBorn;
+uniform float uSpin;
 
 out vec4 fragColor;
 
@@ -39,6 +42,12 @@ float star(vec2 p,float size){float d=length(p);vec2 q=abs(p);
  return exp(-d*d/(size*size))+.10*exp(-d/(size*2.2))+.5*exp(-q.x/(size*3.6))*exp(-q.y/(size*.22))+.5*exp(-q.y/(size*3.6))*exp(-q.x/(size*.22));}
 // The fronts that each word sends out
 float front(float d){vec4 x=(vec4(d)-uShock)/(.05+.05*uShock);return dot(uPunch,exp(-x*x));}
+// Before the line is open: a light that runs around the cold cloud
+vec4 rim(vec2 p){
+ float r=length(p),turnOf=fract(atan(p.y,p.x+1e-4)/6.2832-uSpin);
+ float arc=exp(-pow((r-.80)/.022,2.))*(.10+1.5*pow(turnOf,5.)*smoothstep(0.,.03,1.-turnOf));
+ return vec4(vec3(.62,.96,.90)*arc,clamp(arc,0.,1.));
+}
 void main(){
  vec2 at=FlutterFragCoord().xy;
  vec2 p=(at*2.-uSize)/uSize.y;
@@ -70,11 +79,21 @@ void main(){
  }
  vec3 col=sum*1.5;
  float bright=.8+.8*L;
- col+=vec3(.86,.93,1.)*star(p-vec2(.03,-.02)*R,.018+.018*L)*bright*1.2;
+ float b=uBorn;                          // it flashes up when it ignites
+ col+=vec3(.86,.93,1.)*star(p-vec2(.03,-.02)*R,.018+.018*L+.05*b*(1.-b))*bright*1.2*b*(1.+5.*(1.-b));
  // Brighter, not paler: the colour stays, and only the hottest turns white
  float m=max(max(col.r,col.g),col.b)+1e-4,lit=1.-exp(-m*1.15);
  col=mix(col/m,vec3(1.),smoothstep(1.6,5.,m)*.75)*lit;
  float fade=1.-smoothstep(.86,1.,length(p));
  float alpha=clamp(max(lit,(1.-through)*.6),0.,1.);
+ if(b<1.){
+  const float KEEP=.62;
+  vec3 cold=dot(col,vec3(.3,.5,.2))*vec3(.46,.55,.86)*KEEP;
+  vec4 w=rim(p);
+  float lit_=smoothstep(0.,1.,b);
+  w*=1.-lit_;
+  col=mix(cold,col,lit_)+w.rgb;
+  alpha=clamp(mix(alpha*KEEP,alpha,lit_)+w.a,0.,1.);
+ }
  fragColor=vec4(min(col,vec3(alpha))*fade,alpha*fade);
 }

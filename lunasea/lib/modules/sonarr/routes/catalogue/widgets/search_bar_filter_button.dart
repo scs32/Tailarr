@@ -24,6 +24,9 @@ class _State extends State<SonarrSeriesSearchBarFilterButton> {
               LunaPopupMenuButton<SonarrSeriesFilter>(
             tooltip: 'sonarr.FilterCatalogue'.tr(),
             icon: Icons.filter_list_rounded,
+            iconColor: state.seriesFilterType == SonarrSeriesFilter.ALL
+                ? null
+                : LunaColours.accent,
             onSelected: (result) {
               state.seriesFilterType = result;
               widget.controller.animateToStart();

@@ -89,6 +89,7 @@ import 'package:record/record.dart';
 import 'package:lunasea/modules/chat/core/speaking.dart';
 import 'package:lunasea/modules/voice/core/playback_queue.dart';
 import 'package:lunasea/modules/voice/core/voice_audio_probe.dart';
+import 'package:lunasea/modules/voice/core/voice_cue.dart';
 import 'package:lunasea/modules/voice/core/gemini_live_client.dart'
     show kMicSampleRate, kOutputSampleRate;
 import 'package:lunasea/system/logger.dart';
@@ -136,12 +137,17 @@ class VoiceAudioIO {
   /// the player and the phone hold back, and the room.
   static const Duration kAfterwards = Duration(milliseconds: 600);
 
+  /// How long it's deaf to [ignite]. What follows is soft, and people talk right
+  /// after it.
+  static const Duration kCue = Duration(milliseconds: 650);
+  DateTime? _cueUntil;
+
   /// The answer is in the air, so the microphone hears it, too.
   ///
   /// ⚠️ The phone's echo canceller is on, but it leaves enough that the one who
   /// answers took its own voice for the person, and answered itself (build 55).
   bool get hearsItself =>
-      outLoud && clock.now().isBefore(_queue.loudUntil.add(kAfterwards));
+      outLoud && clock.now().isBefore(_cueUntil ?? _queue.loudUntil.add(kAfterwards));
 
   /// Does the answer come from a loudspeaker? False when it's in somebody's ears.
   @visibleForTesting
@@ -373,6 +379,26 @@ class VoiceAudioIO {
     await session.setActive(true);
   }
 
+  /// The line is being opened: a hum, until [ignite] or [stop]. It doesn't go on
+  /// for ever.
+  void hum() {
+    if (!isPlaybackReady) return;
+    final once = VoiceCue.hum(speaks);
+    for (var i = 0; i < 15; i++) {
+      _queue.add(once);
+    }
+  }
+
+  /// The line is open. Gives back what is played. The microphone is deaf to it (see
+  /// [hearsItself]).
+  Uint8List ignite() {
+    final sound = VoiceCue.over(_queue.drop(), VoiceCue.bloom(speaks));
+    if (!isPlaybackReady) return Uint8List(0);
+    _cueUntil = _queue.ends.add(kCue);
+    _queue.add(sound);
+    return sound;
+  }
+
   /// Feed one chunk of Gemini's output PCM to the speaker.
   /// False when it isn't played.
   bool feedPlayback(Uint8List pcm24) {
@@ -409,6 +435,8 @@ class VoiceAudioIO {
     _lastFeedAt = now;
     _chunks += 1;
     _bytes += pcm24.length;
+    // One of the voices sends silence all the time. That isn't an answer yet.
+    if (Speaking.isLoud(pcm24)) _cueUntil = null;
     _queue.add(pcm24);
     return true;
   }

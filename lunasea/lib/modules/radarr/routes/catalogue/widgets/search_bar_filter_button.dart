@@ -24,6 +24,9 @@ class _State extends State<RadarrCatalogueSearchBarFilterButton> {
         builder: (context, state, _) => LunaPopupMenuButton<RadarrMoviesFilter>(
           tooltip: 'radarr.FilterCatalogue'.tr(),
           icon: LunaIcons.FILTER,
+          iconColor: state.moviesFilterType == RadarrMoviesFilter.ALL
+              ? null
+              : LunaColours.accent,
           onSelected: (result) {
             state.moviesFilterType = result;
             widget.controller.animateToStart();

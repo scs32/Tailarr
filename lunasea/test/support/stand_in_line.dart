@@ -106,8 +106,17 @@ class Sound extends VoiceAudioIO {
     return plays;
   }
 
+  /// How much the player got, and whether the sound for the open line was played.
+  int heard = 0;
+  bool ignited = false;
   @override
-  void toPlayer(Uint8List sound) {}
+  void toPlayer(Uint8List sound) => heard += sound.length;
+  @override
+  Uint8List ignite() {
+    ignited = true;
+    return super.ignite();
+  }
+
   @override
   Future<void> dispose() async {
     off = true;

@@ -18,6 +18,7 @@ class VoiceNebula extends StatefulWidget {
     required this.size,
     required this.loudness,
     this.thinking = false,
+    this.lit = true,
   });
 
   final double size;
@@ -28,6 +29,9 @@ class VoiceNebula extends StatefulWidget {
   /// Something is being worked on: it breathes slowly.
   final bool thinking;
 
+  /// Somebody listens. Before that there is no star, only cold gas.
+  final bool lit;
+
   @override
   State<VoiceNebula> createState() => VoiceNebulaState();
 }
@@ -36,7 +40,7 @@ class VoiceNebula extends StatefulWidget {
 class VoiceNebulaState extends State<VoiceNebula>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
-  final motion = NebulaMotion();
+  late final motion = NebulaMotion(lit: widget.lit);
   final _drawn = ValueNotifier<int>(0);
   Duration _last = Duration.zero;
   ui.FragmentShader? _shader;
@@ -78,6 +82,7 @@ class VoiceNebulaState extends State<VoiceNebula>
       passed.inMicroseconds / 1000000,
       math.max(widget.loudness(), breath),
       calm: _calm,
+      lit: widget.lit,
     );
     _drawn.value++;
   }
@@ -123,6 +128,8 @@ class _Painter extends CustomPainter {
       motion.radius,
       for (final front in fronts) front.radius,
       for (final front in fronts) front.strength,
+      motion.born,
+      motion.spin,
     ];
     for (var i = 0; i < values.length; i++) {
       shader.setFloat(i, values[i]);
@@ -133,15 +140,16 @@ class _Painter extends CustomPainter {
   void _glow(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2 * motion.radius;
+    final there = 0.3 + 0.7 * motion.born;
     canvas.drawCircle(
       center,
       radius,
       Paint()
         ..shader = RadialGradient(
           colors: [
-            LunaColours.white.withValues(alpha: 0.5 + 0.5 * motion.level),
-            LunaColours.blue.withValues(alpha: 0.6),
-            LunaColours.orange.withValues(alpha: 0.5),
+            LunaColours.white.withValues(alpha: (0.5 + 0.5 * motion.level) * there),
+            LunaColours.blue.withValues(alpha: 0.6 * there),
+            LunaColours.orange.withValues(alpha: 0.5 * motion.born),
             LunaColours.orange.withValues(alpha: 0.0),
           ],
           stops: const [0.0, 0.35, 0.75, 1.0],

@@ -140,6 +140,32 @@ void main() {
       },
     );
 
+    test('it doesn’t hear its own start, and people are heard soon after', () {
+      fakeAsync((async) {
+        final audio = _Audio()..hum();
+        async.elapse(const Duration(seconds: 2));
+        final before = audio.seconds;
+        final sound = audio.ignite();
+        expect(sound.length / 2 / 24000, closeTo(1.15, 0.01));
+        // What the player has already is the hum, and then it comes.
+        final waits = before - 2;
+        expect(waits, inInclusiveRange(0.2, 0.45));
+        for (var i = 0; i < 9; i++) {
+          expect(audio.hearsItself, isTrue, reason: '$i');
+          async.elapse(const Duration(milliseconds: 100));
+          audio.feedPlayback(_seconds(0.1, loud: 0));
+        }
+        async.elapse(const Duration(milliseconds: 250));
+        expect(audio.hearsItself, isFalse);
+        // An answer makes it deaf for as long as ever.
+        audio.feedPlayback(_seconds(1));
+        async.elapse(const Duration(milliseconds: 1400));
+        expect(audio.hearsItself, isTrue);
+        async.elapse(const Duration(seconds: 30));
+        expect(audio.seconds, lessThan(7), reason: 'the hum goes on');
+      });
+    });
+
     test('afterwards the person is heard again', () {
       fakeAsync((async) {
         final audio = _Audio()..feedPlayback(_seconds(1));

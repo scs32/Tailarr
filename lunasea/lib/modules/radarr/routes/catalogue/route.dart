@@ -132,6 +132,20 @@ class _State extends State<RadarrCatalogueRoute>
       selector: (_, state) => state.moviesSearchQuery,
       builder: (context, query, _) {
         List<RadarrMovie> _filtered = _filterAndSort(movies, query);
+        final filter = context.read<RadarrState>().moviesFilterType;
+        if (_filtered.isEmpty &&
+            filter != RadarrMoviesFilter.ALL &&
+            query.isEmpty)
+          return LunaListView(
+            controller: RadarrNavigationBar.scrollControllers[0],
+            children: [
+              LunaMessage.filtered(
+                filter: filter.readable,
+                showAll: () => context.read<RadarrState>().moviesFilterType =
+                    RadarrMoviesFilter.ALL,
+              ),
+            ],
+          );
         if (_filtered.isEmpty)
           return LunaListView(
             controller: RadarrNavigationBar.scrollControllers[0],

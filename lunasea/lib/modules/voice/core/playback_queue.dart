@@ -28,7 +28,7 @@ class PlaybackQueue {
   /// Until when something is heard. ⚠️ One of the voices never stops sending, and what it
   /// sends between its answers is silence. That doesn't count.
   DateTime get loudUntil {
-    var at = _until.isBefore(clock.now()) ? clock.now() : _until;
+    var at = ends;
     var loud = _loudUntil;
     for (final piece in _waiting) {
       at = at.add(_lasts(piece.sound));
@@ -36,6 +36,9 @@ class PlaybackQueue {
     }
     return loud;
   }
+
+  /// When what the player has already is over.
+  DateTime get ends => _until.isBefore(clock.now()) ? clock.now() : _until;
 
   void add(Uint8List sound) {
     final part = rate ~/ 10 * 2;
@@ -50,11 +53,13 @@ class PlaybackQueue {
     _hand();
   }
 
-  /// What isn't in the player yet is never heard.
-  void drop() {
+  /// What isn't in the player yet is never heard. Gives back what would have come next.
+  Uint8List drop() {
+    final next = _waiting.isEmpty ? Uint8List(0) : _waiting.first.sound;
     _waiting.clear();
     _next?.cancel();
     _next = null;
+    return next;
   }
 
   void _hand() {
