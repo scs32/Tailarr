@@ -335,9 +335,6 @@ class ChatTurn {
   /// What was asked for with a tap on a title. The AI had no part in it.
   final Map<String, dynamic>? look;
 
-  /// Only the answer to a message counts for the next one.
-  bool get isMessage => tapped == null && look == null;
-
   /// It may have said yes to a change.
   final bool risky;
 
@@ -482,7 +479,7 @@ class Conversation {
   /// questions before it are shown as over. So a yes must not reach them either.
   void breakOff(ChatTurn turn, ChatTurnState how) {
     turn.breakOff(how);
-    if (turn.isMessage) after = null;
+    if (turn.tapped == null) after = null;
   }
 
   /// Its first words.
