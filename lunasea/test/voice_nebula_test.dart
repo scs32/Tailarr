@@ -83,6 +83,53 @@ void main() {
     expect(strongest(it), 0.0);
   });
 
+  void waits(NebulaMotion it, double seconds, {bool lit = false, bool calm = false}) {
+    for (var i = 0; i < seconds * 50; i++) {
+      it.step(0.02, 0.0, lit: lit, calm: calm);
+    }
+  }
+
+  test('before the line is open there is no star, and a light runs around', () {
+    final it = NebulaMotion(lit: false);
+    waits(it, 5);
+    expect(it.born, 0.0);
+    expect(it.radius, closeTo(0.60, 0.001));
+    expect(it.spin, closeTo(2.1, 0.05));
+    expect(strongest(it), 0.0);
+  });
+
+  test('then it ignites: once, with one front, and it’s the cloud as ever', () {
+    final it = NebulaMotion(lit: false);
+    waits(it, 1);
+    waits(it, 0.3, lit: true);
+    expect(it.born, closeTo(0.4, 0.03));
+    expect(it.fronts.where((f) => f.punch > 0), hasLength(1));
+    for (var i = 0; i < 100; i++) {
+      it.step(0.02, 0.0);
+      expect(it.radius, lessThan(1.0));
+    }
+    expect(it.born, 1.0);
+    waits(it, 2, lit: true);
+    expect(it.radius, closeTo(0.74, 0.005));
+    expect(it.fronts.where((f) => f.punch > 0), hasLength(1));
+  });
+
+  test('a cloud that was always lit doesn’t ignite', () {
+    final it = NebulaMotion();
+    waits(it, 1, lit: true);
+    expect(it.born, 1.0);
+    expect(it.fronts.where((f) => f.punch > 0), isEmpty);
+  });
+
+  test('who wants less motion sees it light up, and nothing bursts', () {
+    final it = NebulaMotion(lit: false);
+    waits(it, 5, calm: true);
+    expect(it.spin, closeTo(0.25, 0.01));
+    waits(it, 1, lit: true, calm: true);
+    expect(it.born, 1.0);
+    expect(strongest(it), 0.0);
+  });
+
   Widget host(
     double Function() loudness, {
     bool calm = false,

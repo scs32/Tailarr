@@ -137,6 +137,20 @@ class _State extends State<SonarrCatalogueRoute>
       selector: (_, state) => state.seriesSearchQuery,
       builder: (context, query, _) {
         List<SonarrSeries> _filtered = _filterAndSort(series, qualities, query);
+        final filter = context.read<SonarrState>().seriesFilterType;
+        if (_filtered.isEmpty &&
+            filter != SonarrSeriesFilter.ALL &&
+            query.isEmpty)
+          return LunaListView(
+            controller: SonarrNavigationBar.scrollControllers[0],
+            children: [
+              LunaMessage.filtered(
+                filter: filter.readable,
+                showAll: () => context.read<SonarrState>().seriesFilterType =
+                    SonarrSeriesFilter.ALL,
+              ),
+            ],
+          );
         if (_filtered.isEmpty)
           return LunaListView(
             controller: SonarrNavigationBar.scrollControllers[0],

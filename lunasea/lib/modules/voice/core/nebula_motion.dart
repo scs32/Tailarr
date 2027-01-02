@@ -3,10 +3,13 @@ import 'dart:math' as math;
 /// How the cloud moves: what drifts while it's quiet, and what a voice does to
 /// it. Nothing in here draws.
 class NebulaMotion {
-  static const double _rest = 0.74;
+  NebulaMotion({bool lit = true}) : _lit = lit, born = lit ? 1.0 : 0.0;
+
+  /// Without a star the cloud is smaller.
+  double get _rest => 0.60 + 0.14 * born;
 
   /// Of the half of the picture. It hangs on a spring, so it swings a little.
-  double radius = _rest;
+  late double radius = _rest;
   double _speed = 0.0;
 
   /// Follows the voice: up at once, down slowly.
@@ -15,6 +18,12 @@ class NebulaMotion {
   /// Goes on faster the louder it is, and never jumps.
   double phase = 3.0;
   double time = 40.0;
+
+  /// From 0 to 1. Before the line is open there is no star yet, only cold gas, and
+  /// a light that runs around it ([spin]). When it's open, the star ignites.
+  double born;
+  double spin = 0.0;
+  bool _lit;
 
   /// What the voice was like in the last moment. A word is louder than that.
   double _before = 0.0;
@@ -27,9 +36,21 @@ class NebulaMotion {
 
   /// [seconds] later, with a voice this loud. [calm]: for who asked their phone
   /// for less motion.
-  void step(double seconds, double voice, {bool calm = false}) {
+  void step(
+    double seconds,
+    double voice, {
+    bool calm = false,
+    bool lit = true,
+  }) {
     final dt = seconds.clamp(0.0, 0.05);
     time += dt;
+    spin += dt * (calm ? 0.05 : 0.42);
+    if (lit && !_lit && !calm) {
+      _front(1.0);
+      _speed += 1.5;
+    }
+    _lit = lit;
+    born = (born + (lit ? dt / 0.75 : -dt / 0.35)).clamp(0.0, 1.0);
     level +=
         (voice - level) * (1.0 - math.exp(-dt * (voice > level ? 16.0 : 4.2)));
     phase += dt * (calm ? 0.05 : 0.16 + 1.5 * level);
@@ -44,16 +65,18 @@ class NebulaMotion {
     if (!calm && louder > 0.14 && _between && _sinceWord > 0.2) {
       _sinceWord = 0.0;
       _between = false;
-      final front = fronts.reduce((a, b) => a.age > b.age ? a : b);
-      front
-        ..age = 0.0
-        ..punch = math.min(1.0, 0.35 + 1.1 * louder);
-      _speed += 0.35 * front.punch;
+      final punch = math.min(1.0, 0.35 + 1.1 * louder);
+      _front(punch);
+      _speed += 0.35 * punch;
     }
     for (final front in fronts) {
       front.age += dt;
     }
   }
+
+  void _front(double punch) => fronts.reduce((a, b) => a.age > b.age ? a : b)
+    ..age = 0.0
+    ..punch = punch;
 }
 
 class Front {

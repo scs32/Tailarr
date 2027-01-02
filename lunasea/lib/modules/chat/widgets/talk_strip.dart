@@ -66,7 +66,8 @@ class TalkStrip extends StatelessWidget {
             VoiceNebula(
               size: 96.0,
               loudness: () => talk.loudness.now,
-              thinking: opening || thinking,
+              thinking: thinking,
+              lit: !opening,
             ),
             const SizedBox(width: LunaUI.DEFAULT_MARGIN_SIZE),
             Expanded(
@@ -74,9 +75,10 @@ class TalkStrip extends StatelessWidget {
                   ? _Countdown(closesAt)
                   : opening
                   ? _text(
-                      'Opening the line… What you say goes to the AI service '
-                          'that the owner of this server chose.',
-                      LunaColours.grey,
+                      'Connecting…',
+                      LunaColours.white,
+                      below: 'What you say goes to the AI service that the '
+                          'owner of this server chose.',
                     )
                   : talk.caption.isEmpty
                   ? _text(

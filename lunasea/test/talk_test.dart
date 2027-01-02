@@ -154,6 +154,8 @@ void main() {
     check('the microphone goes to the server, and its voice to the speaker',
         (tester) async {
       await start(tester);
+      // The sound of the open line: the microphone is deaf to it.
+      await settle(tester, const Duration(seconds: 2));
       expect(says('Talk now.'), findsOneWidget);
       sounds.single.microphone!(tone(50));
       expect(lines.single.heard.single, everyElement(0), reason: 'too short');
@@ -194,6 +196,8 @@ void main() {
     check('the cloud moves with the person and with the answer, until it’s off',
         (tester) async {
       await start(tester);
+      // The sound of the open line: the microphone is deaf to it.
+      await settle(tester, const Duration(seconds: 2));
       final state = talk(tester);
       double shown() => tester
           .widget<VoiceNebula>(find.byType(VoiceNebula))
@@ -548,6 +552,34 @@ void main() {
       expect(ChatStore.all(ChatStore.owner), isEmpty);
     });
 
+    check('by hanging up, and while it opened it hummed', (tester) async {
+      final opening = Completer<void>();
+      theVoice = () {
+        lines.add(Line()..opening = opening);
+        return FoundVoice(lines.last);
+      };
+      await start(tester);
+      final humming = sounds.single.heard;
+      expect(humming, greaterThan(0));
+      expect(sounds.single.ignited, isFalse);
+      opening.complete();
+      await settle(tester);
+      expect(sounds.single.ignited, isTrue);
+      expect(says('Connecting…'), findsNothing);
+      expect(says('Talk now.'), findsOneWidget);
+      expect(
+        tester.widget<VoiceNebula>(find.byType(VoiceNebula)).lit,
+        isTrue,
+      );
+      await settle(tester, const Duration(seconds: 3));
+      final after = sounds.single.heard;
+      await settle(tester, const Duration(seconds: 3));
+      expect(sounds.single.heard, after, reason: 'the hum goes on');
+      await tester.tap(find.byTooltip('Hang Up'));
+      await settle(tester);
+      isOff();
+    });
+
     check('by hanging up while it opens', (tester) async {
       final opening = Completer<void>();
       theVoice = () {
@@ -555,7 +587,13 @@ void main() {
         return FoundVoice(lines.last);
       };
       await start(tester);
-      expect(says('Opening the line…'), findsOneWidget);
+      expect(says('Connecting…'), findsOneWidget);
+      expect(says('Talk now.'), findsNothing);
+      expect(
+        tester.widget<VoiceNebula>(find.byType(VoiceNebula)).lit,
+        isFalse,
+        reason: 'the star is lit, and nobody listens yet',
+      );
       await tester.tap(find.byTooltip('Hang Up'));
       await settle(tester);
       isOff();

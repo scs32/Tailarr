@@ -149,8 +149,11 @@ class TalkState extends LunaModuleState implements ChatLine {
       });
       if (life != _life) return true;
       _voice = voice..before = _chat.before;
+      audio.hum();
       await voice.open();
       if (life != _life) return true;
+      // While the microphone starts, which takes a moment, too
+      loudness.says(audio.ignite(), voice.speaks);
       _speaking = Speaking(rate: voice.speaks, onChange: _onSpeaking);
       _chat.lineOpened(this);
       _listening = voice.events.listen(_on);

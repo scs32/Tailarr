@@ -34,6 +34,22 @@ class LunaMessage extends StatelessWidget {
     );
   }
 
+  /// There is something, but the filter that is on hides all of it. Shown within a
+  /// [ListView].
+  factory LunaMessage.filtered({
+    Key? key,
+    required String filter,
+    required Function showAll,
+  }) {
+    return LunaMessage(
+      key: key,
+      text: 'Nothing matches the filter “$filter”',
+      buttonText: 'Show All',
+      onTap: showAll,
+      useSafeArea: false,
+    );
+  }
+
   /// Returns a centered message with a simple message, with a button to pop out of the route.
   factory LunaMessage.goBack({
     Key? key,

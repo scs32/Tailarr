@@ -8,11 +8,12 @@ class LunaPopupMenuButton<T> extends PopupMenuButton<T> {
     required super.itemBuilder,
     super.key,
     IconData? icon,
+    Color? iconColor,
     super.child,
     super.tooltip,
   }) : super(
           shape: LunaUI.shapeBorder,
-          icon: icon == null ? null : Icon(icon),
+          icon: icon == null ? null : Icon(icon, color: iconColor),
           onSelected: (result) {
             HapticFeedback.selectionClick();
             onSelected(result);
