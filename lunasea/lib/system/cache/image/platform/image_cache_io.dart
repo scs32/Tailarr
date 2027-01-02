@@ -4,6 +4,8 @@ import 'package:lunasea/system/platform.dart';
 
 // ignore: always_use_package_imports
 import '../image_cache.dart';
+// ignore: always_use_package_imports
+import 'picture_service_io.dart';
 
 bool isPlatformSupported() {
   return LunaPlatform.isMobile || LunaPlatform.isMacOS;
@@ -15,7 +17,9 @@ LunaImageCache getImageCache() {
 }
 
 class IO implements LunaImageCache {
-  static final CacheManager _cache = CacheManager(Config(LunaImageCache.key));
+  static final CacheManager _cache = CacheManager(
+    Config(LunaImageCache.key, fileService: PictureService()),
+  );
 
   @override
   CacheManager get instance => _cache;
