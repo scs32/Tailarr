@@ -263,6 +263,7 @@ void main() {
           {'who': 'tailarr', 'text': 'Good evening.'},
         ],
         'after': 'a1',
+        'can': ['enter'],
       });
     });
 

@@ -10,6 +10,15 @@ import 'package:lunasea/modules/chat/widgets/info.dart';
 import 'package:lunasea/modules/voice/routes/voice/route.dart';
 import 'package:lunasea/router/router.dart';
 
+/// Down to the newest answer, where what was just asked for comes.
+void chatToTheNewest(BuildContext context) =>
+    Scrollable.maybeOf(context)?.position.animateTo(
+          0,
+          duration:
+              const Duration(milliseconds: LunaUI.ANIMATION_SPEED_SCROLLING),
+          curve: Curves.easeInOutCubicEmphasized,
+        );
+
 /// One message and everything that came back: the answer, the titles that it
 /// names, and what Tailarr wants to know before it changes something.
 class ChatTurnView extends StatelessWidget {
@@ -237,7 +246,25 @@ class ChatPosters extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: LunaUI.MARGIN_SIZE_HALF),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [for (final card in cards) ChatPoster(card)],
+        children: [
+          for (final card in cards)
+            ChatPoster(
+              card,
+              onTap: card.look == null
+                  ? null
+                  : () {
+                      final year = card.year == null ? '' : ' (${card.year})';
+                      unawaited(
+                        context.read<ChatState>().openTitle(
+                              card.look!,
+                              'Tell me about ${card.title}$year',
+                            ),
+                      );
+                      // ⚠️ Not the one of a poster: that is this row.
+                      chatToTheNewest(context);
+                    },
+            ),
+        ],
       ),
     );
   }
@@ -246,59 +273,71 @@ class ChatPosters extends StatelessWidget {
 /// ⚠️ Not a [LunaGridBlock]: there a long title is pushed sideways to read it,
 /// and here that moves the whole row.
 class ChatPoster extends StatelessWidget {
-  const ChatPoster(this.card, {super.key});
+  const ChatPoster(this.card, {super.key, this.onTap});
 
   static const _width = 104.0;
 
   final ChatCard card;
 
+  /// Opens the title. Null: it's only a picture.
+  final VoidCallback? onTap;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LunaCard(
+        context: context,
+        margin: LunaUI.MARGIN_HALF,
+        child: onTap == null
+            ? _card(context)
+            : MergeSemantics(
+                child: Semantics(
+                  button: true,
+                  child: InkWell(onTap: onTap, child: _card(context)),
+                ),
+              ),
+      );
+
+  Widget _card(BuildContext context) {
     final series = card.type == 'series';
-    return LunaCard(
-      context: context,
-      margin: LunaUI.MARGIN_HALF,
-      child: Padding(
-        padding: LunaUI.MARGIN_HALF,
-        child: SizedBox(
-          width: _width,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              LunaNetworkImage(
-                context: context,
-                url: card.poster ?? '',
-                width: _width,
-                height: _width * 1.5,
-                placeholderIcon:
-                    series ? Icons.live_tv_rounded : Icons.movie_rounded,
+    return Padding(
+      padding: LunaUI.MARGIN_HALF,
+      child: SizedBox(
+        width: _width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LunaNetworkImage(
+              context: context,
+              url: card.poster ?? '',
+              width: _width,
+              height: _width * 1.5,
+              placeholderIcon:
+                  series ? Icons.live_tv_rounded : Icons.movie_rounded,
+            ),
+            const SizedBox(height: LunaUI.MARGIN_SIZE_HALF),
+            Text(
+              // Always as high as two lines, so all cards are the same.
+              '${card.title}\n',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: LunaColours.white,
+                fontSize: LunaUI.FONT_SIZE_H3,
+                fontWeight: LunaUI.FONT_WEIGHT_BOLD,
               ),
-              const SizedBox(height: LunaUI.MARGIN_SIZE_HALF),
-              Text(
-                // Always as high as two lines, so all cards are the same.
-                '${card.title}\n',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: LunaColours.white,
-                  fontSize: LunaUI.FONT_SIZE_H3,
-                  fontWeight: LunaUI.FONT_WEIGHT_BOLD,
-                ),
+            ),
+            Text(
+              [
+                if (card.year != null) '${card.year}',
+                if (card.type != null) series ? 'Series' : 'Movie',
+              ].join(LunaUI.TEXT_BULLET.pad()),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: LunaColours.grey,
+                fontSize: LunaUI.FONT_SIZE_H4,
               ),
-              Text(
-                [
-                  if (card.year != null) '${card.year}',
-                  if (card.type != null) series ? 'Series' : 'Movie',
-                ].join(LunaUI.TEXT_BULLET.pad()),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: LunaColours.grey,
-                  fontSize: LunaUI.FONT_SIZE_H4,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

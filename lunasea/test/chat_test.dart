@@ -69,6 +69,7 @@ void main() {
         'message': 'Is The Example here?',
         'spoken': false,
         'said': <dynamic>[],
+        'can': ['enter'],
       });
       expect(says('Is The Example here?'), findsOneWidget);
 

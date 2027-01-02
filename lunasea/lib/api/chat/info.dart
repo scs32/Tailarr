@@ -78,6 +78,7 @@ class ChatInfo {
         ],
         buttons = _buttonsIn(_json['buttons']),
         look = _map(_json['look']),
+        enter = ChatInfoBox._from(_map(_json['enter'])),
         every = _everyIn(_json['every']);
 
   /// Null when there is nothing to draw.
@@ -126,6 +127,9 @@ class ChatInfo {
   /// What the server needs to make this card once more, as it came. Null: it
   /// stays as it is.
   final Map<String, dynamic>? look;
+
+  /// Something to type in, such as the code of a TV.
+  final ChatInfoBox? enter;
 
   /// How often to ask for it while somebody looks at it. Null: only when the
   /// person wants it.
@@ -208,6 +212,7 @@ class ChatInfoRow {
         tone = json['tone'] == null ? null : ChatTone.of(json['tone']),
         value = _text(json['value']),
         ask = _text(json['ask']),
+        look = _map(json['look']),
         buttons = ChatInfo._buttonsIn(json['buttons']);
 
   final String title;
@@ -222,7 +227,46 @@ class ChatInfoRow {
 
   /// A tap on the line says this as the person's next message.
   final String? ask;
+
+  /// A tap on the line brings this card, without the AI. It goes before [ask],
+  /// which is then what the person reads of it.
+  final Map<String, dynamic>? look;
   final List<ChatInfoButton> buttons;
+}
+
+/// A box for a few digits, with a button of its own. ⚠️ What is typed in it is
+/// sent once, with [what], and never kept or given to the AI.
+class ChatInfoBox {
+  const ChatInfoBox._({
+    required this.what,
+    required this.name,
+    required this.digits,
+    required this.text,
+    this.value,
+  });
+
+  /// Null: this app doesn't know what it's for, so it isn't shown.
+  static ChatInfoBox? _from(Map<String, dynamic>? json) {
+    final what = _text(json?['what']);
+    if (what != 'jellyfin_code') return null;
+    return ChatInfoBox._(
+      what: what!,
+      name: _text(json!['name']) ?? 'Code',
+      digits: (_number(json['digits']) ?? 6).clamp(1, 12).toInt(),
+      text: _text(json['text']) ?? 'Sign in',
+      value: _text(json['value']),
+    );
+  }
+
+  final String what;
+  final String name;
+  final int digits;
+
+  /// On the button.
+  final String text;
+
+  /// What stands in it at first: the person has said it already.
+  final String? value;
 }
 
 /// A bar of pieces, such as the episodes of a season.

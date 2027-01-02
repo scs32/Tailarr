@@ -236,12 +236,12 @@ class _ChatInfoViewState extends State<ChatInfoView>
     _toTheNewest();
   }
 
-  void _toTheNewest() => Scrollable.maybeOf(context)?.position.animateTo(
-        0,
-        duration:
-            const Duration(milliseconds: LunaUI.ANIMATION_SPEED_SCROLLING),
-        curve: Curves.easeInOutCubicEmphasized,
-      );
+  void _open(Map<String, dynamic> look, String you) {
+    unawaited(context.read<ChatState>().openTitle(look, you));
+    _toTheNewest();
+  }
+
+  void _toTheNewest() => chatToTheNewest(context);
 
   static String _keyOf(ChatInfoButton button, ChatInfoRow? row) => [
         row?.title,
@@ -260,7 +260,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     final state = context.watch<ChatState>();
     final turn = widget.turn;
     final canLook = _info.look != null;
-    final newest = state.current.turns.lastOrNull == turn;
+    final newest = state.isNewest(turn);
     final live = newest && !_tooLong && _card.note == null;
     final why = _why;
     if (why != null && _info.buttonNow(why.button, why.row) == null) {
@@ -324,6 +324,14 @@ class _ChatInfoViewState extends State<ChatInfoView>
               onTap: () => setState(() => _allRows = true),
             ),
           ]),
+        if (_info.enter case final box? when !_card.made.any((one) => one.done))
+          _Box(
+            box,
+            key: ObjectKey(turn),
+            onSend: turn.running || _card.isDoing(null)
+                ? null
+                : (code) => unawaited(state.enter(turn, code)),
+          ),
         ..._actions(state, _info.buttons, null, pale: pale),
       ],
     );
@@ -499,7 +507,8 @@ class _ChatInfoViewState extends State<ChatInfoView>
   Widget _row(ChatState state, ChatInfoRow row, {required bool pale}) {
     final large = _large(context);
     // Such as a warning of an app. Nobody reads four of them at once.
-    final isLong = row.ask == null && (row.sub?.length ?? 0) > 100;
+    final isTap = row.look != null || row.ask != null;
+    final isLong = !isTap && (row.sub?.length ?? 0) > 100;
     final key = '${row.title}\n${row.sub}';
     final cut = isLong && !_opened.contains(key);
     final tone = row.tone;
@@ -565,8 +574,10 @@ class _ChatInfoViewState extends State<ChatInfoView>
         ),
       ),
     );
-    final ask = row.ask;
-    final opens = ask == null && isLong && !pale;
+    final look = row.look;
+    final ask = row.ask ?? 'Tell me about ${row.title}';
+    final can = look != null || state.canAsk(ask);
+    final opens = isLong && !pale;
     final below = _actions(state, row.buttons, row, pale: pale);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -580,15 +591,17 @@ class _ChatInfoViewState extends State<ChatInfoView>
               child: line,
             ),
           )
-        else if (ask == null || pale)
+        else if (!isTap || pale)
           line
         else
           MergeSemantics(
             child: Semantics(
               button: true,
-              enabled: state.canAsk(ask),
+              enabled: can,
               child: InkWell(
-                onTap: state.canAsk(ask) ? () => _say(ask) : null,
+                onTap: !can
+                    ? null
+                    : () => look != null ? _open(look, ask) : _say(ask),
                 child: line,
               ),
             ),
@@ -750,6 +763,88 @@ class _ChatInfoViewState extends State<ChatInfoView>
             ChatInfoPress('Back', onTap: () => setState(() => _why = null)),
           ]),
       ],
+    );
+  }
+}
+
+/// A box for the digits that another screen shows, and the button that sends
+/// them. ⚠️ They are only in here.
+class _Box extends StatefulWidget {
+  const _Box(this.box, {super.key, required this.onSend});
+
+  final ChatInfoBox box;
+
+  /// Null: not now.
+  final void Function(String code)? onSend;
+
+  @override
+  State<_Box> createState() => _BoxState();
+}
+
+class _BoxState extends State<_Box> {
+  late final _code = TextEditingController(text: widget.box.value);
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    FocusScope.of(context).unfocus();
+    widget.onSend?.call(_code.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final box = widget.box;
+    final code = _bold.copyWith(fontSize: 28.0, letterSpacing: 6.0);
+    return ListenableBuilder(
+      listenable: _code,
+      builder: (context, _) {
+        final can = widget.onSend != null && _code.text.length == box.digits;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: _gap),
+              child: Semantics(
+                label: '${box.name}, ${box.digits} digits',
+                child: TextField(
+                  controller: _code,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  // The keyboard doesn't learn it.
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                  // A pasted one can have a space in the middle.
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(box.digits),
+                  ],
+                  textAlign: TextAlign.center,
+                  style: code,
+                  cursorColor: LunaColours.accent,
+                  decoration: InputDecoration(
+                    hintText: box.name,
+                    hintStyle: _grey.copyWith(fontSize: 28.0),
+                    isDense: true,
+                    filled: true,
+                    fillColor: LunaColours.white10,
+                    border:
+                        const OutlineInputBorder(borderSide: BorderSide.none),
+                  ),
+                  onSubmitted: can ? (_) => _send() : null,
+                ),
+              ),
+            ),
+            _Buttons([
+              ChatInfoPress(box.text, tone: 'main', onTap: can ? _send : null),
+            ]),
+          ],
+        );
+      },
     );
   }
 }

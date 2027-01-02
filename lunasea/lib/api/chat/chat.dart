@@ -137,6 +137,7 @@ class ChatCard {
     this.year,
     this.type,
     this.poster,
+    this.look,
   });
 
   factory ChatCard.fromJson(Map json) {
@@ -148,6 +149,7 @@ class ChatCard {
       poster: poster.startsWith('https://') || poster.startsWith('http://')
           ? poster
           : null,
+      look: json['look'] is Map ? Map.from(json['look']) : null,
     );
   }
 
@@ -162,8 +164,16 @@ class ChatCard {
   final String? type;
   final String? poster;
 
-  Map<String, dynamic> toJson() =>
-      {'title': title, 'year': year, 'media_type': type, 'poster': poster};
+  /// A tap brings the card of this title. Null: the server is older than that.
+  final Map<String, dynamic>? look;
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'year': year,
+        'media_type': type,
+        'poster': poster,
+        if (look != null) 'look': look,
+      };
 }
 
 /// The server said no before it began, so nothing has happened.

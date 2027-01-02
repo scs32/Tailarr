@@ -293,16 +293,25 @@ enum ChatAgain {
 class ChatTurn {
   ChatTurn.message(this.you, {required this.risky})
       : tapped = null,
+        look = null,
         yes = null;
+
+  /// A title that somebody opened with a tap.
+  ChatTurn.opened(this.you, Map<String, dynamic> this.look)
+      : tapped = null,
+        yes = null,
+        risky = false;
 
   ChatTurn.tap(ChatQuestion question, bool this.yes)
       : you = '',
         tapped = question.id,
+        look = null,
         risky = yes;
 
   ChatTurn.fromJson(Map json)
       : you = json['you'],
         tapped = json['tapped'],
+        look = json['look'] is Map ? Map.from(json['look']) : null,
         yes = json['yes'],
         risky = json['risky'] {
     text = json['text'];
@@ -322,6 +331,12 @@ class ChatTurn {
   /// The question whose button this was, or null for a message.
   final String? tapped;
   final bool? yes;
+
+  /// What was asked for with a tap on a title. The AI had no part in it.
+  final Map<String, dynamic>? look;
+
+  /// Only the answer to a message counts for the next one.
+  bool get isMessage => tapped == null && look == null;
 
   /// It may have said yes to a change.
   final bool risky;
@@ -404,6 +419,7 @@ class ChatTurn {
   Map<String, dynamic> toJson() => {
         'you': you,
         'tapped': tapped,
+        if (look != null) 'look': look,
         'yes': yes,
         'risky': risky,
         'text': text,
@@ -466,7 +482,7 @@ class Conversation {
   /// questions before it are shown as over. So a yes must not reach them either.
   void breakOff(ChatTurn turn, ChatTurnState how) {
     turn.breakOff(how);
-    if (turn.tapped == null) after = null;
+    if (turn.isMessage) after = null;
   }
 
   /// Its first words.

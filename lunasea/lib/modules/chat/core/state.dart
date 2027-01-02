@@ -318,6 +318,8 @@ class ChatState extends LunaModuleState {
   Map<String, dynamic> get before => {
         'said': current.said(),
         if (current.after != null) 'after': current.after,
+        // What this app can show that one from before couldn't.
+        'can': const ['enter'],
       };
 
   /// The next message, and the questions of an older server that are over with
@@ -446,6 +448,97 @@ class ChatState extends LunaModuleState {
   }
 
   // ---- cards that show something
+
+  /// Is it the newest answer? What was opened from it doesn't make it old, so
+  /// somebody can go through a list.
+  bool isNewest(ChatTurn turn) {
+    final at = current.turns.indexOf(turn);
+    return at >= 0 && current.turns.skip(at + 1).every((one) => one.look != null);
+  }
+
+  /// Show the card of a title, exactly that one. It needs no AI, so it waits
+  /// for no answer. [you]: what the person reads as their own words.
+  Future<void> openTitle(Map<String, dynamic> look, String you) async {
+    final last = current.turns.lastOrNull;
+    if (last?.look != null &&
+        (last!.running || last.info != null) &&
+        json.encode(last.look) == json.encode(look)) {
+      return;
+    }
+    final conversation = current;
+    final turn = ChatTurn.opened(you, look);
+    conversation.turns.add(turn);
+    _begins(conversation);
+    unawaited(_changed(conversation));
+    try {
+      final client = await _client();
+      if (ChatStore.owner != conversation.owner) throw const ChatNotSent();
+      await for (final event
+          in client.send({'look': look}, cancel: CancelToken())) {
+        _take(conversation, turn, event);
+        if (!_gone) notifyListeners();
+      }
+    } on ChatRefused catch (no) {
+      turn
+        ..breakOff(ChatTurnState.refused)
+        ..problem = no.text;
+    } on ChatNotSent {
+      turn.breakOff(ChatTurnState.notSent);
+    } catch (error) {
+      turn.breakOff(ChatTurnState.broke);
+      if (error is! ChatBrokeOff) {
+        LunaLogger().warning('A title broke off: ${error.runtimeType}');
+      }
+    }
+    return _ends(conversation);
+  }
+
+  /// Send what was typed in the box on the card of [turn]. ⚠️ [code] goes to the
+  /// server and nowhere else: it's never kept, logged or given to the AI.
+  Future<void> enter(ChatTurn turn, String code) async {
+    final card = turn.info;
+    final box = card?.info.enter;
+    if (card == null || box == null || turn.running || card.isDoing(null)) {
+      return;
+    }
+    final conversation = current;
+    final made = ChatMade(button: box.text, doing: 'Signing in', tapped: true);
+    card.made
+      ..clear()
+      ..add(made);
+    _begins(conversation);
+    unawaited(_changed(conversation));
+    final heard = _Heard();
+    try {
+      final client = await _client();
+      if (ChatStore.owner != conversation.owner) throw const ChatNotSent();
+      await client
+          .send(
+            {
+              'enter': {'what': box.what, 'text': code},
+            },
+            cancel: CancelToken(),
+          )
+          .forEach(heard.take);
+      made
+        ..done = heard.changes.isNotEmpty
+        ..text = made.done
+            ? heard.changes.join(' ')
+            : heard.problem?.text ?? heard.words;
+      if (made.text.isEmpty) made.text = ChatMade.unclear;
+    } on ChatRefused catch (no) {
+      made.text = no.text;
+    } on ChatNotSent {
+      made.text = 'This didn’t reach your server.';
+    } catch (error) {
+      made.text = ChatMade.unclear;
+      if (error is! ChatBrokeOff) {
+        LunaLogger().warning('A card broke off: ${error.runtimeType}');
+      }
+    }
+    made.doing = null;
+    return _ends(conversation);
+  }
 
   /// Could this go as the next message now?
   bool canAsk(String text) => canSay && !isTooLong(text);
@@ -689,6 +782,7 @@ class ChatState extends LunaModuleState {
         return say('Did that go through?');
       case ChatAgain.same:
         current.turns.remove(turn);
+        if (turn.look != null) return openTitle(turn.look!, turn.you);
         if (turn.tapped == null) return say(turn.you);
         return tap(_openQuestion(turn.tapped!)!, yes: turn.yes!);
     }
@@ -854,6 +948,7 @@ class ChatState extends LunaModuleState {
         turn.problem = event.text;
       case ChatEnd():
         turn.end(whole: event.complete);
+        if (turn.look != null) return;
         // ⚠️ A yes is for the questions of this answer. After a tap, or when
         // nothing came of a message, the ones from before are still open.
         if (turn.tapped == null && event.complete) {
